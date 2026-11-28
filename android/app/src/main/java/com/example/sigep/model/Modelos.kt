@@ -16,6 +16,8 @@ private val ALBERGUES_BASE = listOf("La Rivera", "El Pinar", "Las Flores", "El P
 /** Nombres de los albergues activos; mientras no haya datos del servidor se usa la lista base. */
 val ALBERGUES: List<String>
     get() = AlberguesCache.lista.filter { it.activo }.map { it.nombre }.ifEmpty { ALBERGUES_BASE }
+/** Tipos de documento aceptados en el registro: cédula, tarjeta de identidad, extranjería y pasaporte. */
+val TIPOS_DOCUMENTO = listOf("CC", "TI", "CE", "PA")
 val TIPOS_SANGRE = listOf("O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-", "Desconocido")
 val SINTOMAS = listOf(
     "Fiebre", "Diarrea", "Vómito", "Tos", "Dificultad para respirar",

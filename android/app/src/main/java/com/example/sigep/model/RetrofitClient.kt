@@ -1,12 +1,14 @@
 package com.example.sigep.model
 
+import com.example.sigep.BuildConfig
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 
 object RetrofitClient {
-    private const val BASE_URL = "http://10.0.2.2:3000/"
+    // Viene de local.properties (sigep.api.url); por defecto la del emulador. Retrofit exige que termine en "/".
+    private val BASE_URL = BuildConfig.API_URL.let { if (it.endsWith("/")) it else "$it/" }
 
     /**
      * Se ejecuta cuando el servidor rechaza (401) una peticion que llevaba token:

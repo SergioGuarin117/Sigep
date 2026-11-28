@@ -30,6 +30,9 @@ El modelo de datos (PostgreSQL + PostGIS) esta en [`docs/modelo-er.md`](docs/mod
 ### App Android
 1. Abrir la carpeta **`android/`** en Android Studio (no la raiz del repo).
 2. Ejecutar en el emulador. La app llama al backend en `http://10.0.2.2:3000/`.
+3. **Celular real** (por ejemplo para escanear documentos): en `android/local.properties` agrega la linea
+   `sigep.api.url=http://IP_DEL_PC:3000/` (o `http://localhost:3000/` si usas el cable con `adb reverse tcp:3000 tcp:3000`),
+   haz "Sync Now" y ejecuta. Los pasos completos estan en `docs/probar-en-celular.md`.
 
 ## Usuarios de prueba (solo desarrollo)
 
