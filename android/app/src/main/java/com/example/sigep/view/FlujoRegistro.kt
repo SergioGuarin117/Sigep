@@ -67,8 +67,12 @@ class BorradorPaciente {
     /** true si algun campo se autocompleto con el escaner (se avisa que hay que revisarlos). */
     var leidoDeDocumento by mutableStateOf(false)
 
+    /** Texto que el OCR leyó del documento (solo en pantalla, para revisar; no se guarda ni se envía). */
+    var textoLeido by mutableStateOf("")
+
     /** Aplica lo leido del documento: solo reemplaza los campos que el escaner encontro. */
-    fun aplicar(datos: DatosDocumento) {
+    fun aplicar(datos: DatosDocumento, texto: String = "") {
+        textoLeido = texto
         datos.nombres?.let { nombre = it }
         datos.apellidos?.let { apellido = it }
         datos.documento?.let { documento = it }
@@ -88,6 +92,7 @@ class BorradorPaciente {
         documento = ""
         escaneando = false
         leidoDeDocumento = false
+        textoLeido = ""
         confirmado = false
     }
 }
@@ -127,8 +132,8 @@ fun VistaRegistro(
 ) {
     if (borrador.escaneando) {
         PantallaEscaner(
-            onDatos = { datos ->
-                borrador.aplicar(datos)
+            onDatos = { datos, texto ->
+                borrador.aplicar(datos, texto)
                 borrador.escaneando = false
             },
             onCerrar = { borrador.escaneando = false }
@@ -189,6 +194,18 @@ private fun PasoDatos(borrador: BorradorPaciente, onCancelar: () -> Unit) {
             fondo = Color(0xFFFDF0DE),
             color = Color(0xFFB8741A)
         )
+        var verTexto by remember { mutableStateOf(false) }
+        BotonTextoCentrado(if (verTexto) "Ocultar texto leído" else "Ver texto leído por el escáner", { verTexto = !verTexto })
+        if (verTexto) {
+            Tarjeta(Modifier.fillMaxWidth()) {
+                Text(
+                    borrador.textoLeido.ifBlank { "(sin texto)" },
+                    color = TextoSuave,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
     }
 
     Tarjeta(Modifier.fillMaxWidth()) {

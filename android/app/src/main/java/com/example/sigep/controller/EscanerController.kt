@@ -6,7 +6,9 @@ import android.net.Uri
 import android.util.Log
 import com.example.sigep.model.DatosDocumento
 import com.example.sigep.model.LectorDocumento
+import com.example.sigep.model.LineaOcr
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
@@ -17,8 +19,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 sealed interface ResultadoEscaneo {
-    data class Exito(val datos: DatosDocumento) : ResultadoEscaneo
-    data object SinDatos : ResultadoEscaneo
+    /** texto: lo que el OCR leyó, para que el personal pueda verlo y corregir a mano. */
+    data class Exito(val datos: DatosDocumento, val texto: String) : ResultadoEscaneo
+    data class SinDatos(val texto: String) : ResultadoEscaneo
     data class Falla(val mensaje: String) : ResultadoEscaneo
 }
 
@@ -51,13 +54,19 @@ object EscanerController {
     private suspend fun leer(crearImagen: () -> InputImage): ResultadoEscaneo {
         return try {
             val imagen = withContext(Dispatchers.IO) { crearImagen() }
-            val texto = suspendCancellableCoroutine { continuacion ->
+            val leido = suspendCancellableCoroutine<Text> { continuacion ->
                 reconocedor.process(imagen)
-                    .addOnSuccessListener { continuacion.resume(it.text) }
+                    .addOnSuccessListener { continuacion.resume(it) }
                     .addOnFailureListener { continuacion.resumeWithException(it) }
             }
-            val datos = LectorDocumento.analizar(texto)
-            if (datos.vacio) ResultadoEscaneo.SinDatos else ResultadoEscaneo.Exito(datos)
+            // Se conserva la posición de cada línea: el OCR no siempre las entrega en el orden visual.
+            val lineas = leido.textBlocks.flatMap { it.lines }.map { l ->
+                val caja = l.boundingBox
+                if (caja != null) LineaOcr(l.text, caja.left, caja.top, caja.right, caja.bottom) else LineaOcr(l.text)
+            }
+            val texto = lineas.joinToString("\n") { it.texto }
+            val datos = LectorDocumento.analizar(lineas)
+            if (datos.vacio) ResultadoEscaneo.SinDatos(texto) else ResultadoEscaneo.Exito(datos, texto)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -56,7 +56,23 @@ import com.example.sigep.controller.ResultadoEscaneo
 import com.example.sigep.model.DatosDocumento
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** Espera al proveedor de cámara de CameraX sin bloquear la pantalla. */
+private suspend fun obtenerProveedor(contexto: Context): ProcessCameraProvider =
+    suspendCancellableCoroutine { continuacion ->
+        val futuro = ProcessCameraProvider.getInstance(contexto)
+        futuro.addListener({
+            try {
+                continuacion.resume(futuro.get())
+            } catch (e: Exception) {
+                continuacion.resumeWithException(e)
+            }
+        }, ContextCompat.getMainExecutor(contexto))
+    }
 
 private fun Context.actividad(): ComponentActivity? {
     var c: Context = this
@@ -72,7 +88,7 @@ private fun Context.actividad(): ComponentActivity? {
  * de la galería. El texto se lee en el teléfono; la imagen no se guarda.
  */
 @Composable
-fun PantallaEscaner(onDatos: (DatosDocumento) -> Unit, onCerrar: () -> Unit) {
+fun PantallaEscaner(onDatos: (DatosDocumento, String) -> Unit, onCerrar: () -> Unit) {
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
 
@@ -91,7 +107,7 @@ fun PantallaEscaner(onDatos: (DatosDocumento) -> Unit, onCerrar: () -> Unit) {
         if (!permiso) pedirPermiso.launch(Manifest.permission.CAMERA)
     }
 
-    val captura = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build() }
+    val captura = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() }
     val vista = remember { PreviewView(contexto).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
 
     // Enlaza la cámara mientras la pantalla está visible y la libera al salir.
@@ -102,8 +118,9 @@ fun PantallaEscaner(onDatos: (DatosDocumento) -> Unit, onCerrar: () -> Unit) {
             mensaje = "No se pudo abrir la cámara. Elige una foto de la galería."
             return@LaunchedEffect
         }
-        val proveedor = ProcessCameraProvider.awaitInstance(contexto)
+        var proveedor: ProcessCameraProvider? = null
         try {
+            proveedor = obtenerProveedor(contexto)
             val previa = Preview.Builder().build().also { it.surfaceProvider = vista.surfaceProvider }
             proveedor.unbindAll()
             proveedor.bindToLifecycle(duenio, CameraSelector.DEFAULT_BACK_CAMERA, previa, captura)
@@ -113,7 +130,7 @@ fun PantallaEscaner(onDatos: (DatosDocumento) -> Unit, onCerrar: () -> Unit) {
         } catch (e: Exception) {
             mensaje = "Este dispositivo no tiene cámara disponible. Elige una foto de la galería."
         } finally {
-            proveedor.unbindAll()
+            proveedor?.unbindAll()
         }
     }
 
@@ -122,9 +139,10 @@ fun PantallaEscaner(onDatos: (DatosDocumento) -> Unit, onCerrar: () -> Unit) {
             procesando = true
             mensaje = null
             when (val r = leer()) {
-                is ResultadoEscaneo.Exito -> onDatos(r.datos)
+                is ResultadoEscaneo.Exito -> onDatos(r.datos, r.texto)
                 is ResultadoEscaneo.SinDatos ->
-                    mensaje = "No se pudo leer el documento. Acércalo, mejora la luz y evita reflejos; o elige otra foto."
+                    mensaje = "No se pudo leer el documento. Acércalo, mejora la luz y evita reflejos; o elige otra foto." +
+                        if (r.texto.isBlank()) "" else "\n\nTexto leído: " + r.texto.replace('\n', ' ').take(160)
                 is ResultadoEscaneo.Falla -> mensaje = r.mensaje
             }
             procesando = false
