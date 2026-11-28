@@ -39,6 +39,29 @@ data class DecisionDto(
     val confirmado_en: String? = null
 )
 
+data class FactorDto(
+    val variable: String = "",
+    val descripcion: String = "",
+    val impacto: Double = 0.0
+)
+
+/**
+ * Segunda opinion del modelo de IA. Si disponible = false, motivo dice por que
+ * (sin_conexion, tiempo_agotado, error_servicio, respuesta_invalida, desactivada, no_evaluada).
+ */
+data class SugerenciaIaDto(
+    val disponible: Boolean = false,
+    val motivo: String? = null,
+    val nivel: String? = null,
+    val probabilidades: Map<String, Double> = emptyMap(),
+    val puntaje: Int? = null,
+    val confianza: String? = null,
+    val factores: List<FactorDto> = emptyList(),
+    val avisos: List<String> = emptyList(),
+    val version: String? = null,
+    val coincide_con_reglas: Boolean? = null
+)
+
 /** Evaluacion de triage tal como la entrega la API. */
 data class EvaluacionDto(
     val id: Long,
@@ -52,6 +75,7 @@ data class EvaluacionDto(
     val requiere_traslado: Boolean = false,
     val notas: String? = null,
     val sugerencia: SugerenciaDto = SugerenciaDto(),
+    val sugerencia_ia: SugerenciaIaDto? = null,
     val pendiente_confirmacion: Boolean = true,
     val decision: DecisionDto? = null
 )

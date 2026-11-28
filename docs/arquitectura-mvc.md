@@ -66,6 +66,9 @@ de algunas pantallas (casos, alertas, equipos) a controladores propios.
   del paciente trae los motivos de la sugerencia, el puntaje, los datos que faltaron y el historial.
 - La lista de Casos filtra por nivel, «Sin evaluar» y «Por confirmar» (estos últimos de más a menos grave).
 - La condición clínica ya no se guarda en el dispositivo: vive en el servidor (`evaluaciones_triage`).
+- Debajo de las reglas, el detalle muestra la **segunda opinión de la IA** (`view/SugerenciaIa.kt`): nivel, riesgo,
+  confianza, probabilidad por nivel y los factores que más pesaron. Si la IA y las reglas no coinciden, la app lo
+  avisa; si la IA no estuvo disponible, lo dice y el nivel sigue saliendo de las reglas. Solo el médico confirma.
 
 ## Sesión en la app Android
 

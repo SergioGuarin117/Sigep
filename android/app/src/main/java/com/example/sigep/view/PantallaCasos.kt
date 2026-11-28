@@ -628,6 +628,7 @@ private fun TarjetaTriage(
                     )
                 }
                 s.avisos.forEach { Text("⚠ $it", color = Color(0xFFB8741A), fontSize = 12.sp) }
+                SeccionIa(ultima.sugerencia_ia, Triage.desdeValor(s.nivel))
                 HorizontalDivider(Modifier.padding(vertical = 4.dp), color = BordeSuave)
                 DatosEvaluacion(ultima)
             } else if (errorHistorial != null) {
