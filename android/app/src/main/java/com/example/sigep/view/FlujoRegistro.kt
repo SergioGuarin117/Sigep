@@ -57,7 +57,25 @@ class BorradorPaciente {
     var apellido by mutableStateOf("")
     var tipoSangre by mutableStateOf("")
     var observaciones by mutableStateOf("")
+    var tipoDocumento by mutableStateOf("CC")
+    var documento by mutableStateOf("")
     var confirmado by mutableStateOf(false)
+
+    /** true mientras se muestra la camara para escanear un documento. */
+    var escaneando by mutableStateOf(false)
+
+    /** true si algun campo se autocompleto con el escaner (se avisa que hay que revisarlos). */
+    var leidoDeDocumento by mutableStateOf(false)
+
+    /** Aplica lo leido del documento: solo reemplaza los campos que el escaner encontro. */
+    fun aplicar(datos: DatosDocumento) {
+        datos.nombres?.let { nombre = it }
+        datos.apellidos?.let { apellido = it }
+        datos.documento?.let { documento = it }
+        datos.tipoDocumento?.let { tipoDocumento = it }
+        datos.tipoSangre?.takeIf { it in TIPOS_SANGRE }?.let { tipoSangre = it }
+        leidoDeDocumento = true
+    }
 
     fun limpiar() {
         paso = 1
@@ -66,6 +84,10 @@ class BorradorPaciente {
         apellido = ""
         tipoSangre = ""
         observaciones = ""
+        tipoDocumento = "CC"
+        documento = ""
+        escaneando = false
+        leidoDeDocumento = false
         confirmado = false
     }
 }
@@ -103,6 +125,17 @@ fun VistaRegistro(
     onCancelar: () -> Unit,
     onRegistrado: (Paciente) -> Unit
 ) {
+    if (borrador.escaneando) {
+        PantallaEscaner(
+            onDatos = { datos ->
+                borrador.aplicar(datos)
+                borrador.escaneando = false
+            },
+            onCerrar = { borrador.escaneando = false }
+        )
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         BarraContexto()
         Column(
@@ -140,6 +173,24 @@ private fun PasoDatos(borrador: BorradorPaciente, onCancelar: () -> Unit) {
         fontSize = 13.sp
     )
 
+    Tarjeta(Modifier.fillMaxWidth(), onClick = { borrador.escaneando = true }) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Escanear documento", color = AzulSigep, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Toma una foto de la cédula o el carné y la app propone nombre, apellido, documento y tipo de sangre.",
+                color = TextoSuave,
+                fontSize = 12.sp
+            )
+        }
+    }
+    if (borrador.leidoDeDocumento) {
+        BannerInfo(
+            "Datos leídos del documento. Revísalos y corrígelos si hace falta antes de continuar.",
+            fondo = Color(0xFFFDF0DE),
+            color = Color(0xFFB8741A)
+        )
+    }
+
     Tarjeta(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Selector(
@@ -175,6 +226,20 @@ private fun PasoDatos(borrador: BorradorPaciente, onCancelar: () -> Unit) {
                 error = if (intento && borrador.tipoSangre.isBlank()) "Selecciona el tipo de sangre" else null,
                 ayuda = "Si no se conoce, elige «Desconocido»."
             )
+            Selector(
+                etiqueta = "Tipo de documento",
+                opciones = TIPOS_DOCUMENTO,
+                seleccion = borrador.tipoDocumento,
+                onSeleccion = { borrador.tipoDocumento = it }
+            )
+            CampoFormulario(
+                etiqueta = "Número de documento",
+                valor = borrador.documento,
+                onCambio = { borrador.documento = it.filter { c -> c.isLetterOrDigit() }.take(20) },
+                placeholder = "Opcional",
+                error = if (intento && borrador.documento.isNotBlank() && borrador.documento.length < 5)
+                    "Revisa el número (mínimo 5 caracteres)" else null
+            )
         }
     }
 
@@ -187,7 +252,8 @@ private fun PasoDatos(borrador: BorradorPaciente, onCancelar: () -> Unit) {
     BotonPrimario("Continuar a observaciones →", onClick = {
         intento = true
         if (borrador.centro.isNotBlank() && borrador.nombre.isNotBlank() &&
-            borrador.apellido.isNotBlank() && borrador.tipoSangre.isNotBlank()
+            borrador.apellido.isNotBlank() && borrador.tipoSangre.isNotBlank() &&
+            (borrador.documento.isBlank() || borrador.documento.length >= 5)
         ) {
             borrador.paso = 2
         }
@@ -242,6 +308,7 @@ private fun PasoResumen(
             FilaDato("Nombre", borrador.nombre.trim())
             FilaDato("Apellido", borrador.apellido.trim())
             FilaDato("Tipo de sangre", borrador.tipoSangre)
+            if (borrador.documento.isNotBlank()) FilaDato("Documento", "${borrador.tipoDocumento} ${borrador.documento}")
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = BordeSuave)
             EncabezadoResumen("Observaciones") { borrador.paso = 2 }
             Text(
@@ -289,7 +356,9 @@ private fun PasoResumen(
                         apellido = borrador.apellido,
                         tipoSangre = borrador.tipoSangre,
                         centro = borrador.centro,
-                        observaciones = borrador.observaciones
+                        observaciones = borrador.observaciones,
+                        tipoDocumento = borrador.tipoDocumento,
+                        documento = borrador.documento
                     )
                     when (resultado) {
                         is ResultadoPaciente.Exito -> {

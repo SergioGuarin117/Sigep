@@ -68,7 +68,10 @@ data class PacienteNuevo(
     val apellidos: String,
     val tipo_sangre: String? = null,
     val observaciones: String? = null,
-    val albergue_id: Long? = null
+    val albergue_id: Long? = null,
+    // Van juntos o ninguno (el servidor exige el par).
+    val tipo_documento: String? = null,
+    val numero_documento: String? = null
 )
 
 /** Cuerpo de PATCH api/pacientes/{id}: los campos en null no se envian. */

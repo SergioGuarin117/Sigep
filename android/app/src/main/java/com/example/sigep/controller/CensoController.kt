@@ -86,7 +86,9 @@ object CensoController {
         apellido: String,
         tipoSangre: String,
         centro: String,
-        observaciones: String
+        observaciones: String,
+        tipoDocumento: String = "",
+        documento: String = ""
     ): ResultadoPaciente {
         val albergue = AlberguesCache.porNombre(centro)
             ?: return ResultadoPaciente.Falla(
@@ -97,7 +99,9 @@ object CensoController {
             apellidos = apellido.trim().take(100),
             tipo_sangre = tipoSangre.takeIf { it != "Desconocido" },
             observaciones = observaciones.trim().take(2000).ifBlank { null },
-            albergue_id = albergue.id
+            albergue_id = albergue.id,
+            tipo_documento = tipoDocumento.takeIf { documento.isNotBlank() && it.isNotBlank() },
+            numero_documento = documento.trim().take(30).ifBlank { null }
         )
         return try {
             val respuesta = RetrofitClient.pacientesApi.crear(cuerpo)

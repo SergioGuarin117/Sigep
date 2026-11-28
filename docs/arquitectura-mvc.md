@@ -48,6 +48,7 @@ sigep/
     ├── AuthController.kt    #   login y registro (llama a la API)
     ├── CensoController.kt   #   albergues y pacientes (sincroniza y registra)
     ├── TriageController.kt  #   evaluar, historial y confirmar el nivel (medico)
+    ├── EscanerController.kt #   lee el texto de un documento con ML Kit (en el telefono)
     ├── SesionController.kt  #   quien esta conectado y con que rol (StateFlow)
     └── Navegacion.kt        #   pestanas (Pestana) y rutas (RutaCasos)
 ```
@@ -57,6 +58,17 @@ Reglas de dependencia: `model` no conoce a `view` ni a `controller`;
 
 Pendiente en ramas siguientes: mover la logica de estado que aun vive dentro
 de algunas pantallas (casos, alertas, equipos) a controladores propios.
+
+## Escáner de documentos en la app Android
+
+- En el paso 1 del registro, **Escanear documento** abre la cámara (CameraX) con un marco de cédula; también se
+  puede elegir una foto de la galería. El texto lo lee **ML Kit en el teléfono** (modelo incluido, funciona sin
+  internet): la imagen no se guarda ni se envía a ningún servidor.
+- `model/LectorDocumento.kt` (Kotlin puro, con pruebas) interpreta el texto y propone nombres, apellidos,
+  número y tipo de documento (CC, TI, CE, PA) y grupo sanguíneo. Es solo una **propuesta**: los campos quedan
+  editables, se avisa que hay que revisarlos y nada se registra hasta confirmar el resumen.
+- El registro admite ahora el documento (opcional): `tipo_documento` y `numero_documento` viajan juntos a la API.
+- Solo se pide el permiso de cámara al escanear; sin él (o sin cámara) se puede elegir una foto o escribir a mano.
 
 ## Triage en la app Android
 
