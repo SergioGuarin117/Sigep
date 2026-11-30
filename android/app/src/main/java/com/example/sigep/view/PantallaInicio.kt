@@ -183,6 +183,12 @@ fun ContenidoInicio(
                 }
             }
 
+            TituloSeccion("Red asistencial")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TarjetaResumen("Hospitales", "Camas e inventario", Modifier.weight(1f), onClick = { onIrA(Pestana.RED) })
+                TarjetaResumen("Albergues", "Riesgo sanitario", Modifier.weight(1f), onClick = { onIrA(Pestana.RED) })
+            }
+
             if (veCasos || veEquipos || veReportes) {
                 TituloSeccion("Gestión de la respuesta")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

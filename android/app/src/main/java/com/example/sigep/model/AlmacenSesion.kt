@@ -15,6 +15,9 @@ object AlmacenSesion {
     private const val NOMBRE = "nombre"
     private const val APELLIDO = "apellido"
     private const val ROL = "rol"
+    private const val ALBERGUE_ID = "albergue_id"
+    private const val IPS_ID = "ips_id"
+    private const val SIN_ASIGNAR = -1L
 
     private var preferencias: SharedPreferences? = null
 
@@ -33,6 +36,8 @@ object AlmacenSesion {
             ?.putString(NOMBRE, sesion.nombre)
             ?.putString(APELLIDO, sesion.apellido)
             ?.putString(ROL, sesion.rol.valor)
+            ?.putLong(ALBERGUE_ID, sesion.albergueId ?: SIN_ASIGNAR)
+            ?.putLong(IPS_ID, sesion.ipsId ?: SIN_ASIGNAR)
             ?.apply()
     }
 
@@ -45,7 +50,9 @@ object AlmacenSesion {
             correo = datos.getString(CORREO, "") ?: "",
             nombre = datos.getString(NOMBRE, "") ?: "",
             apellido = datos.getString(APELLIDO, "") ?: "",
-            rol = Rol.desdeValor(datos.getString(ROL, null))
+            rol = Rol.desdeValor(datos.getString(ROL, null)),
+            albergueId = datos.getLong(ALBERGUE_ID, SIN_ASIGNAR).takeIf { it != SIN_ASIGNAR },
+            ipsId = datos.getLong(IPS_ID, SIN_ASIGNAR).takeIf { it != SIN_ASIGNAR }
         )
     }
 

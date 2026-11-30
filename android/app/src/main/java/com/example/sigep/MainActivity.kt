@@ -125,6 +125,8 @@ fun AplicacionSIGEP() {
             nombreUsuario = sesion?.nombre.orEmpty(),
             rol = sesion?.rol ?: Rol.BRIGADISTA,
             miId = sesion?.id ?: 0L,
+            albergueId = sesion?.albergueId,
+            ipsId = sesion?.ipsId,
             onCerrarSesion = {
                 mostrarRegistro = false
                 SesionController.cerrarSesion()

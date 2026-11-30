@@ -42,6 +42,8 @@ fun PantallaPrincipal(
     nombreUsuario: String,
     rol: Rol,
     miId: Long,
+    albergueId: Long?,
+    ipsId: Long?,
     onCerrarSesion: () -> Unit
 ) {
     val contexto = LocalContext.current
@@ -55,6 +57,8 @@ fun PantallaPrincipal(
         if (pestana !in visibles) pestana = Pestana.INICIO
     }
     var ruta by remember { mutableStateOf<RutaCasos>(RutaCasos.Lista) }
+    // Roles con la barra llena (5 pestañas) abren la Red desde Inicio, como una sub-pantalla.
+    var redAbierta by rememberSaveable { mutableStateOf(false) }
     var vistaCasos by rememberSaveable { mutableIntStateOf(0) }
     var mensaje by remember { mutableStateOf<String?>(null) }
 
@@ -114,8 +118,11 @@ fun PantallaPrincipal(
 
     BackHandler(enabled = pestana == Pestana.CASOS && ruta !is RutaCasos.Lista) { volverCasos() }
 
-    val enSubPantalla = pestana == Pestana.CASOS && ruta !is RutaCasos.Lista
-    val titulo = if (pestana == Pestana.CASOS) {
+    val enSubPantalla = (pestana == Pestana.CASOS && ruta !is RutaCasos.Lista) ||
+        (pestana == Pestana.INICIO && redAbierta)
+    val titulo = if (pestana == Pestana.INICIO && redAbierta) {
+        "Red asistencial"
+    } else if (pestana == Pestana.CASOS) {
         when (ruta) {
             is RutaCasos.Lista -> "Casos"
             is RutaCasos.Registro -> "Registro"
@@ -137,7 +144,7 @@ fun PantallaPrincipal(
                 titulo = titulo,
                 alertasActivas = alertasActivas,
                 rolEtiqueta = rol.etiqueta,
-                onAtras = if (enSubPantalla) ({ volverCasos() }) else null,
+                onAtras = if (enSubPantalla) ({ if (redAbierta && pestana == Pestana.INICIO) redAbierta = false else volverCasos() }) else null,
                 onCampana = { pestana = Pestana.ALERTAS },
                 onCerrarSesion = onCerrarSesion
             )
@@ -150,6 +157,7 @@ fun PantallaPrincipal(
                             selected = pestana == p,
                             onClick = {
                                 if (pestana == p && p == Pestana.CASOS) ruta = RutaCasos.Lista
+                                redAbierta = false
                                 pestana = p
                             },
                             icon = { Icon(p.icono, contentDescription = p.etiqueta) },
@@ -169,13 +177,19 @@ fun PantallaPrincipal(
     ) { espacio ->
         Box(Modifier.padding(espacio).fillMaxSize()) {
             when (pestana) {
-                Pestana.INICIO -> ContenidoInicio(
+                Pestana.INICIO -> if (redAbierta) {
+                    ContenidoRed(rol, albergueId, ipsId, onSalir = { redAbierta = false })
+                } else ContenidoInicio(
                     repo = repo,
                     nombreUsuario = nombreUsuario,
                     visibles = visibles,
                     onIrA = { destino ->
                         if (destino == Pestana.CASOS) ruta = RutaCasos.Lista
-                        pestana = destino
+                        if (destino == Pestana.RED && Pestana.RED !in visibles) {
+                            redAbierta = true
+                        } else {
+                            pestana = destino
+                        }
                     },
                     onRegistrar = { irARegistro() },
                     onAbrirPaciente = { abrirPaciente(it) }
@@ -194,6 +208,8 @@ fun PantallaPrincipal(
                     mensaje = mensaje,
                     onMensaje = { mensaje = it }
                 )
+
+                Pestana.RED -> ContenidoRed(rol, albergueId, ipsId)
 
                 Pestana.EQUIPOS -> ContenidoEquipos(repo)
 

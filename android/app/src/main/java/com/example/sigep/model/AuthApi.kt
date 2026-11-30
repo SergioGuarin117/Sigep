@@ -22,7 +22,9 @@ data class UsuarioRespuesta(
     val correo: String,
     val rol: String,
     val nombre: String? = null,
-    val apellido: String? = null
+    val apellido: String? = null,
+    val albergue_id: Long? = null,
+    val ips_id: Long? = null
 )
 
 data class AuthRespuesta(

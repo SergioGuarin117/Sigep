@@ -41,7 +41,9 @@ object SesionController {
             correo = usuario.correo,
             nombre = usuario.nombre?.takeIf { it.isNotBlank() } ?: nombreRespaldo,
             apellido = usuario.apellido ?: "",
-            rol = Rol.desdeValor(usuario.rol)
+            rol = Rol.desdeValor(usuario.rol),
+            albergueId = usuario.albergue_id,
+            ipsId = usuario.ips_id
         )
         AlmacenSesion.guardar(nueva)
         _sesion.value = nueva
@@ -63,7 +65,7 @@ object SesionController {
     }
 
     /**
-     * Pregunta al servidor por el perfil para tener el rol y el nombre al dia
+     * Pregunta al servidor por el perfil para tener el rol, el nombre y la asignacion (albergue e IPS) al dia
      * (el coordinador puede haberlos cambiado). Si no hay conexion, se conserva
      * la sesion guardada; si el servidor responde 401 el cliente HTTP la cierra.
      */
@@ -77,7 +79,9 @@ object SesionController {
             val actualizada = actual.copy(
                 nombre = usuario.nombre?.takeIf { it.isNotBlank() } ?: actual.nombre,
                 apellido = usuario.apellido ?: actual.apellido,
-                rol = Rol.desdeValor(usuario.rol)
+                rol = Rol.desdeValor(usuario.rol),
+                albergueId = usuario.albergue_id,
+                ipsId = usuario.ips_id
             )
             AlmacenSesion.guardar(actualizada)
             _sesion.value = actualizada
