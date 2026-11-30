@@ -1,4 +1,5 @@
 const express = require("express");
+const riesgoController = require("../controllers/riesgoController");
 const albergueController = require("../controllers/albergueController");
 const { verificarToken } = require("../middlewares/authMiddleware");
 const { permitirRoles } = require("../middlewares/rolesMiddleware");
@@ -8,6 +9,11 @@ const {
   validarCreacion,
   validarCambios,
 } = require("../middlewares/validarAlbergues");
+const {
+  validarRegistro,
+  validarPaginacion,
+  permitirRegistroRiesgo,
+} = require("../middlewares/validarRiesgo");
 const { ROLES } = require("../constants/roles");
 
 const router = express.Router();
@@ -24,6 +30,18 @@ router.patch(
   validarIdParam("id", "El id del albergue"),
   validarCambios,
   albergueController.actualizar
+);
+
+// Factores de riesgo sanitario del albergue.
+const idAlbergue = validarIdParam("id", "El id del albergue");
+router.get("/:id/riesgo", idAlbergue, riesgoController.obtenerRiesgo);
+router.get("/:id/factores-riesgo", idAlbergue, validarPaginacion, riesgoController.historial);
+router.post(
+  "/:id/factores-riesgo",
+  idAlbergue,
+  permitirRegistroRiesgo,
+  validarRegistro,
+  riesgoController.registrar
 );
 
 module.exports = router;
