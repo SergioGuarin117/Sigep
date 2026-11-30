@@ -22,5 +22,8 @@ data class SesionUsuario(
     val correo: String,
     val nombre: String,
     val apellido: String,
-    val rol: Rol
+    val rol: Rol,
+    /** Albergue y IPS asignados por el coordinador (null si no tiene). Sirven para saber que puede editar. */
+    val albergueId: Long? = null,
+    val ipsId: Long? = null
 )

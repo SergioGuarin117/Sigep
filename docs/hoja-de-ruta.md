@@ -7,7 +7,7 @@ Cada rama agrupa un bloque coherente de trabajo (entre 2 y 5 commits). Se integr
 **Convención de nombres:** `feature/`, `chore/`, `fix/`, `test/`, `docs/` + descripción en minúsculas con guiones. **Commits:** `tipo(alcance): resumen` (por ejemplo `feat(api): crear paciente`).
 
 
-## Hecho (15 ramas)
+## Hecho (16 ramas)
 
 | # | Rama | Qué incluye | Capa | Estado |
 |---|---|---|---|---|
@@ -26,13 +26,13 @@ Cada rama agrupa un bloque coherente de trabajo (entre 2 y 5 commits). Se integr
 | 12 | `feature/ai-triage` | Servicio FastAPI en Docker, modelo de triage, `/triage/predecir` y llamada desde el backend | IA + Backend | ✅ en `main` |
 | 13 | `feature/android-sugerencia-ia` | Sugerencia de la IA y su explicación al médico | Android | ✅ en `main` |
 | 14 | `feature/android-ocr` | Captura con CameraX, texto con ML Kit y autocompletar el registro | Android | ✅ en `main` |
-| 15 | `feature/api-capacidad-y-riesgo` | IPS (camas, inventario, personal) y factores de riesgo del albergue | Backend | ✅ en revisión |
+| 15 | `feature/api-capacidad-y-riesgo` | IPS (camas, inventario, personal) y factores de riesgo del albergue | Backend | ✅ en `main` |
+| 16 | `feature/android-capacidad-y-riesgo` | Pantallas de capacidad hospitalaria y semáforo de riesgo | Android | ✅ en revisión |
 
-## Por hacer (10 ramas)
+## Por hacer (9 ramas)
 
 | # | Rama | Qué incluye | Capa | Depende de |
 |---|---|---|---|---|
-| 16 | `feature/android-capacidad-y-riesgo` | Pantallas de capacidad hospitalaria y semáforo de riesgo | Android | 9, 15 |
 | 17 | `feature/ai-brotes-y-alertas` | Detección de brotes (estadística + PostGIS) y API de alertas con tarea periódica | IA + Backend | 8, 12 |
 | 18 | `feature/android-alertas-api` | Pantalla Alertas con datos reales y cambio de estado | Android | 9, 17 |
 | 19 | `feature/api-matriz-y-recomendador` | Matriz demanda vs. capacidad y recomendador de recursos | Backend + IA | 15, 8 |
@@ -42,7 +42,7 @@ Cada rama agrupa un bloque coherente de trabajo (entre 2 y 5 commits). Se integr
 | 23 | `test/seguridad-y-pruebas` | Auditoría de accesos a datos de salud, pruebas de API/IA/Android y prueba de carga | Backend + Pruebas | 12, 17 |
 | 24 | `docs/api-y-manuales` | OpenAPI, manuales de los 5 roles e informe final | Docs | — |
 
-**Total: 25 ramas** (15 hechas, 10 por hacer).
+**Total: 25 ramas** (16 hechas, 9 por hacer).
 
 ## Orden sugerido
 
