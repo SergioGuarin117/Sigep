@@ -54,3 +54,13 @@ FROM (VALUES
   ('DirectorIPS',  'Prueba', 'ips@sigep.test',          'director_ips',          NULL,        'Hospital Central'),
   ('Coordinador',  'Prueba', 'coordinador@sigep.test',  'coordinador_municipal', NULL,        NULL)
 ) AS t(nombre, apellido, correo, rol, albergue, ips);
+
+-- Factores de riesgo de ejemplo (el hacinamiento de El Pinar se eleva solo por ocupacion).
+INSERT INTO factores_riesgo_albergue (albergue_id, calidad_agua, hacinamiento, manejo_desechos, observaciones, registrado_por)
+SELECT a.id, t.agua::nivel_riesgo, t.hac::nivel_riesgo, t.des::nivel_riesgo, t.obs,
+       (SELECT id FROM usuarios WHERE correo = 'albergue@sigep.test')
+FROM (VALUES
+  ('El Pinar',  'medio', 'medio', 'bajo', 'Tanque de agua con cloro bajo'),
+  ('La Rivera', 'bajo',  'bajo',  'bajo', 'Sin novedades')
+) AS t(albergue, agua, hac, des, obs)
+JOIN albergues a ON a.nombre = t.albergue;

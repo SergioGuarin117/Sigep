@@ -72,6 +72,37 @@ Cada albergue trae `personas_alojadas` (pacientes con caso abierto asignados a �
 `ocupacion_porcentaje` (`null` si la capacidad es 0). Errores: `400` dato inválido, `403`, `404`,
 `409` nombre repetido.
 
+### Factores de riesgo del albergue
+
+| Método y ruta | Quién | Qué hace |
+|---|---|---|
+| `GET /api/albergues/:id/riesgo` | cualquier usuario con sesión | Riesgo actual calculado con el último registro |
+| `GET /api/albergues/:id/factores-riesgo` | cualquier usuario con sesión | Historial (más reciente primero). Paginación: `limite`, `desplazamiento` |
+| `POST /api/albergues/:id/factores-riesgo` | `coordinador_municipal`; `admin_albergue` y `brigadista` solo en su albergue | Registra `calidad_agua`, `hacinamiento`, `manejo_desechos` (`bajo\|medio\|alto`, obligatorios), `personas_alojadas` y `observaciones` |
+| `GET /api/riesgo/albergues` | cualquier usuario con sesión | Resumen de los albergues activos (alto primero) y `conteo` por nivel |
+
+Cálculo (`services/riesgoAlbergue.js`): bajo = 0, medio = 1, alto = 2 por factor. El hacinamiento sube solo si la
+ocupación llega al 80 % (medio) o al 100 % (alto). Nivel **alto** con 2 factores altos o puntaje ≥ 4; **medio** con
+1 factor alto o puntaje ≥ 2; **bajo** en otro caso; `sin_datos` si nunca se registró. `desactualizado: true` si el
+último registro tiene más de 72 horas. Si no se envía `personas_alojadas`, se guarda la ocupación actual.
+
+## IPS y capacidad hospitalaria (`/api/ips`)
+
+| Método y ruta | Quién | Qué hace |
+|---|---|---|
+| `GET /api/ips` | cualquier usuario con sesión | Lista con resumen de camas, ítems bajo el mínimo, personal y `semaforo`. Filtros: `activo`, `q` |
+| `GET /api/ips/:id` | cualquier usuario con sesión | Detalle: `camas[]`, `inventario[]` (con `bajo_minimo`), `personal[]` y `semaforo` |
+| `POST /api/ips`, `PATCH /api/ips/:id` | `coordinador_municipal` | Crea o edita: `nombre` (único), `nit`, `nivel_atencion` (1-4), `direccion`, `latitud`+`longitud`, `activo` |
+| `PUT /api/ips/:id/camas` | coordinador; `director_ips` solo en su IPS | Crea o actualiza `{tipo: general\|uci\|urgencias, total, ocupadas}` |
+| `PUT /api/ips/:id/inventario` | ídem | Crea o actualiza `{categoria: medicamento\|insumo, nombre, unidad?, cantidad, stock_minimo?}` |
+| `PUT /api/ips/:id/personal` | ídem | Crea o actualiza `{perfil, total, disponibles}` |
+| `DELETE /api/ips/:id/inventario/:itemId`, `.../personal/:itemId` | ídem | Elimina el registro |
+
+Los `PUT` son *upsert* (la clave es tipo, categoría+nombre o perfil). `ocupadas` y `disponibles` no pueden superar
+`total` (`400`). Semáforo (`services/semaforoIps.js`): **rojo** si alguna cama está al 90 % o más (o UCI/urgencias
+llenas) o no queda personal de un perfil; **amarillo** con camas al 75 % o más, ítems bajo el mínimo o menos del 25 %
+del personal disponible; **verde** en otro caso; `nivel: null` si no hay datos. Incluye `motivos[]` legibles.
+
 ## Censo: grupos familiares y pacientes
 
 Las rutas `/api/grupos-familiares` y `/api/pacientes` las usan `brigadista`, `medico_triage`,
