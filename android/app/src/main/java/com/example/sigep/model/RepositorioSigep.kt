@@ -25,13 +25,11 @@ class RepositorioSigep(contexto: Context) {
         AlberguesCache.lista.clear()
         AlberguesCache.lista.addAll(leer("albergues", object : TypeToken<List<AlbergueDto>>() {}))
         pacientes.addAll(leer("pacientes_v2", object : TypeToken<List<Paciente>>() {}))
-        alertas.addAll(leer("alertas", object : TypeToken<List<Alerta>>() {}))
+        alertas.addAll(leer("alertas_api", object : TypeToken<List<Alerta>>() {}))
+        // Las alertas de ejemplo guardadas por versiones anteriores ya no se usan: ahora vienen de la API.
+        if (prefs.contains("alertas")) prefs.edit().remove("alertas").apply()
         equipos.addAll(leer("equipos", object : TypeToken<List<Equipo>>() {}))
 
-        if (!prefs.contains("alertas")) {
-            alertas.addAll(alertasIniciales())
-            guardarAlertas()
-        }
         if (!prefs.contains("equipos")) {
             equipos.addAll(equiposIniciales())
             guardarEquipos()
@@ -133,33 +131,18 @@ class RepositorioSigep(contexto: Context) {
         }
     }
 
-    // ---------- Alertas ----------
+    // ---------- Alertas (vienen de la API) ----------
 
-    fun agregarAlerta(nivel: NivelAlerta, titulo: String, ubicacion: String) {
-        alertas.add(
-            0,
-            Alerta(
-                id = System.currentTimeMillis(),
-                nivel = nivel,
-                titulo = titulo.trim(),
-                ubicacion = ubicacion,
-                creadaEn = System.currentTimeMillis(),
-                estado = EstadoAlerta.EVALUACION
-            )
-        )
+    fun reemplazarAlertas(nuevas: List<Alerta>) {
+        alertas.clear()
+        alertas.addAll(nuevas)
         guardarAlertas()
     }
 
-    fun cambiarEstadoAlerta(id: Long, estado: EstadoAlerta) {
-        val i = alertas.indexOfFirst { it.id == id }
-        if (i >= 0) {
-            alertas[i] = alertas[i].copy(estado = estado)
-            guardarAlertas()
-        }
-    }
-
-    fun eliminarAlerta(id: Long) {
-        alertas.removeAll { it.id == id }
+    /** Actualiza una alerta que cambio en el servidor (por ejemplo, su estado); si no estaba, la agrega. */
+    fun actualizarAlerta(alerta: Alerta) {
+        val i = alertas.indexOfFirst { it.id == alerta.id }
+        if (i >= 0) alertas[i] = alerta else alertas.add(0, alerta)
         guardarAlertas()
     }
 
@@ -188,27 +171,12 @@ class RepositorioSigep(contexto: Context) {
         prefs.edit().putString("pacientes_v2", gson.toJson(pacientes.toList())).apply()
 
     private fun guardarAlertas() =
-        prefs.edit().putString("alertas", gson.toJson(alertas.toList())).apply()
+        prefs.edit().putString("alertas_api", gson.toJson(alertas.toList())).apply()
 
     private fun guardarEquipos() =
         prefs.edit().putString("equipos", gson.toJson(equipos.toList())).apply()
 
-    // ---------- Datos de arranque (alertas y equipos del operativo) ----------
-
-    private fun alertasIniciales(): List<Alerta> {
-        val ahora = System.currentTimeMillis()
-        val min = 60_000L
-        return listOf(
-            Alerta(1, NivelAlerta.CRITICA, "Agua no segura para consumo", "La Rivera", ahora - 20 * min, EstadoAlerta.INTERVENCION),
-            Alerta(2, NivelAlerta.ALTA, "Aumento de casos de diarrea", "El Pinar", ahora - 45 * min, EstadoAlerta.EVALUACION),
-            Alerta(3, NivelAlerta.ALTA, "Síntomas respiratorios agrupados", "Las Flores", ahora - 60 * min, EstadoAlerta.SEGUIMIENTO),
-            Alerta(4, NivelAlerta.MODERADA, "Acumulación de residuos", "El Puente", ahora - 150 * min, EstadoAlerta.EVALUACION),
-            Alerta(5, NivelAlerta.MODERADA, "Escasez de insumos de higiene", "La Rivera", ahora - 240 * min, EstadoAlerta.SEGUIMIENTO),
-            Alerta(6, NivelAlerta.MODERADA, "Posible foco de mosquitos", "El Pinar", ahora - 300 * min, EstadoAlerta.EVALUACION),
-            Alerta(7, NivelAlerta.ALTA, "Corte de energía en albergue", "Las Flores", ahora - 600 * min, EstadoAlerta.RESUELTA),
-            Alerta(8, NivelAlerta.MODERADA, "Falta de colchonetas", "El Puente", ahora - 900 * min, EstadoAlerta.RESUELTA)
-        )
-    }
+    // ---------- Datos de arranque (equipos del operativo) ----------
 
     private fun equiposIniciales(): List<Equipo> = listOf(
         Equipo("E-01", "Vigilancia epidemiológica", 3, "El Pinar", EstadoEquipo.EN_CAMPO),

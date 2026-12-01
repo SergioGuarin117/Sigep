@@ -78,6 +78,10 @@ fun PantallaPrincipal(
                 mensaje = "Sin conexión con el servidor: se muestran los últimos datos guardados."
             }
         }
+        // Las alertas alimentan la campana, Inicio y Reportes; la pestaña Alertas las refresca por su cuenta.
+        if (pestana == Pestana.INICIO || pestana == Pestana.REPORTES) {
+            AlertasController.sincronizar(repo)
+        }
     }
 
     fun irARegistro() {
@@ -195,7 +199,7 @@ fun PantallaPrincipal(
                     onAbrirPaciente = { abrirPaciente(it) }
                 )
 
-                Pestana.ALERTAS -> ContenidoAlertas(repo)
+                Pestana.ALERTAS -> ContenidoAlertas(repo, rol, albergueId, onMensaje = { mensaje = it })
 
                 Pestana.CASOS -> PantallaCasos(
                     repo = repo,
