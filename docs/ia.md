@@ -1,7 +1,7 @@
 # Servicio de IA (`ai-service`)
 
 Servicio independiente en Python (FastAPI) que corre en su propio contenedor (`sigep-ai`, puerto 8000).
-Por ahora ofrece **triage asistido**; el OCR, la detección de brotes y el recomendador llegan en ramas posteriores.
+Ofrece **triage asistido**, **detección de brotes** y el **recomendador de recursos**; el OCR llega en una rama posterior.
 
 ## Flujo
 
@@ -23,6 +23,7 @@ igual con `sugerencia_ia.disponible = false`.
 | `GET /health` | Estado, versión del modelo y métricas de validación |
 | `POST /triage/predecir` | Recibe signos vitales, síntomas, edad, gestación, conciencia, estado clínico y traslado; devuelve `nivel`, `probabilidades`, `puntaje`, `confianza`, `factores`, `avisos` y `version_modelo`. Rechaza (422) valores fuera de rango y **cualquier campo extra** (por ejemplo `nombres`) |
 | `POST /brotes/detectar` | Recibe conteos diarios de casos nuevos por albergue y síndrome (más población y albergues vecinos); devuelve los brotes con `nivel`, `casos_ventana`, `esperados`, `p_valor`, `riesgo`, `tasa_ataque`, `vecinos_afectados`, `motivos` y `avisos`. Solo cifras: rechaza (422) cualquier campo extra |
+| `POST /recursos/recomendar` | Recibe necesidades (faltantes) y excedentes por centro (IPS o albergue) y recurso, más las distancias entre centros; devuelve `recomendaciones` (origen, destino, cantidad, `distancia_m`, `prioridad`, `justificacion`) y `sin_cubrir`. Solo cifras: rechaza (422) cualquier campo extra |
 | `GET /docs` | Documentación interactiva (Swagger) |
 
 ## El modelo
@@ -61,9 +62,21 @@ No es un modelo entrenado sino estadística simple y explicable:
 - **Límites.** Con poco historial la línea base es inestable (el servicio lo avisa); no distingue causas ni reemplaza la
   vigilancia epidemiológica: las alertas son para que una persona las revise y decida.
 
+## Recomendador de recursos (`app/recursos.py`)
+
+También es explicable (no un modelo entrenado): un reparto voraz de excedentes hacia faltantes.
+
+1. Las necesidades se atienden de mayor a menor **prioridad** (3 = sin camas críticas, sin stock o sin personal; 1 = ajustado)
+   y, a igual prioridad, de mayor a menor faltante.
+2. Cada necesidad se cubre solo con excedentes del **mismo recurso**, empezando por el centro **más cercano** (distancias de PostGIS).
+3. Un excedente no se usa dos veces; lo que no se alcanza a cubrir se devuelve en `sin_cubrir` para que el coordinador decida.
+
+Qué es una necesidad o un excedente lo decide el backend (`services/matrizRecursos.js`, ver `docs/api.md`): la IA solo reparte.
+No decide qué se aprueba: las recomendaciones quedan `sugeridas` hasta que el coordinador las aprueba o las rechaza.
+
 ## Privacidad
 
-Al servicio solo viajan datos clínicos (triage) o conteos agregados por albergue y día (brotes). El backend no envía
+Al servicio solo viajan datos clínicos (triage) o conteos agregados por albergue y día (brotes) o faltantes y excedentes por centro (recursos). El backend no envía
 nombres, documentos, notas libres ni identificadores de personas, y el esquema del servicio rechaza campos desconocidos.
 
 ## Pruebas

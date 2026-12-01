@@ -7,7 +7,7 @@ Cada rama agrupa un bloque coherente de trabajo (entre 2 y 5 commits). Se integr
 **Convención de nombres:** `feature/`, `chore/`, `fix/`, `test/`, `docs/` + descripción en minúsculas con guiones. **Commits:** `tipo(alcance): resumen` (por ejemplo `feat(api): crear paciente`).
 
 
-## Hecho (18 ramas)
+## Hecho (19 ramas)
 
 | # | Rama | Qué incluye | Capa | Estado |
 |---|---|---|---|---|
@@ -29,20 +29,20 @@ Cada rama agrupa un bloque coherente de trabajo (entre 2 y 5 commits). Se integr
 | 15 | `feature/api-capacidad-y-riesgo` | IPS (camas, inventario, personal) y factores de riesgo del albergue | Backend | ✅ en `main` |
 | 16 | `feature/android-capacidad-y-riesgo` | Pantallas de capacidad hospitalaria y semáforo de riesgo | Android | ✅ en `main` |
 | 17 | `feature/ai-brotes-y-alertas` | Detección de brotes (estadística + PostGIS) y API de alertas con tarea periódica | IA + Backend | ✅ en `main` |
-| 18 | `feature/android-alertas-api` | Pantalla Alertas con datos reales y cambio de estado | Android | ✅ en revisión |
+| 18 | `feature/android-alertas-api` | Pantalla Alertas con datos reales y cambio de estado | Android | ✅ en `main` |
+| 19 | `feature/api-matriz-y-recomendador` | Matriz demanda vs. capacidad y recomendador de recursos | Backend + IA | ✅ en revisión |
 
-## Por hacer (7 ramas)
+## Por hacer (6 ramas)
 
 | # | Rama | Qué incluye | Capa | Depende de |
 |---|---|---|---|---|
-| 19 | `feature/api-matriz-y-recomendador` | Matriz demanda vs. capacidad y recomendador de recursos | Backend + IA | 15, 8 |
 | 20 | `feature/android-dashboard-y-matriz` | Indicadores del coordinador, mapa, matriz y aprobar/rechazar recomendaciones | Android | 16, 19 |
 | 21 | `feature/exportar-reportes` | Exportar a CSV y JSON (API) y a PDF (Android) | Backend + Android | 19 |
 | 22 | `feature/android-offline-cache` | Caché local y sincronización diferida con poca conectividad | Android | 9 |
 | 23 | `test/seguridad-y-pruebas` | Auditoría de accesos a datos de salud, pruebas de API/IA/Android y prueba de carga | Backend + Pruebas | 12, 17 |
 | 24 | `docs/api-y-manuales` | OpenAPI, manuales de los 5 roles e informe final | Docs | — |
 
-**Total: 25 ramas** (18 hechas, 7 por hacer).
+**Total: 25 ramas** (19 hechas, 6 por hacer).
 
 ## Orden sugerido
 

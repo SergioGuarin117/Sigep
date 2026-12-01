@@ -3,8 +3,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from . import brotes, modelo
-from .esquemas import EntradaBrotes, EntradaTriage, SalidaBrotes, SalidaTriage
+from . import brotes, modelo, recursos
+from .esquemas import EntradaBrotes, EntradaRecursos, EntradaTriage, SalidaBrotes, SalidaRecursos, SalidaTriage
 
 
 @asynccontextmanager
@@ -13,12 +13,12 @@ async def ciclo_de_vida(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="SIGEP - Servicio de IA", version="0.2.0", lifespan=ciclo_de_vida)
+app = FastAPI(title="SIGEP - Servicio de IA", version="0.3.0", lifespan=ciclo_de_vida)
 
 
 @app.get("/health")
 def salud():
-    return {"estado": "ok", "modelo": modelo.VERSION, "metricas": modelo.metricas(), "brotes": brotes.VERSION}
+    return {"estado": "ok", "modelo": modelo.VERSION, "metricas": modelo.metricas(), "brotes": brotes.VERSION, "recursos": recursos.VERSION}
 
 
 @app.post("/triage/predecir", response_model=SalidaTriage)
@@ -31,3 +31,13 @@ def predecir_triage(entrada: EntradaTriage):
 def detectar_brotes(entrada: EntradaBrotes):
     """Busca exceso de casos por albergue y síndrome (y agrupación espacial). Recibe solo conteos, nunca personas."""
     return brotes.detectar([a.model_dump() for a in entrada.albergues], entrada.dias)
+
+
+@app.post("/recursos/recomendar", response_model=SalidaRecursos)
+def recomendar_recursos(entrada: EntradaRecursos):
+    """Reparte excedentes hacia faltantes (más cercano primero, mayor prioridad primero). Solo cifras por centro."""
+    return recursos.recomendar(
+        [n.model_dump() for n in entrada.necesidades],
+        [e.model_dump() for e in entrada.excedentes],
+        [d.model_dump() for d in entrada.distancias],
+    )

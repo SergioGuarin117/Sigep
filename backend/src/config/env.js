@@ -13,6 +13,8 @@ module.exports = {
   ALERTAS_DIAS_BASE: Number(process.env.ALERTAS_DIAS_BASE) || 18,
   ALERTAS_DIAS_VENTANA: Number(process.env.ALERTAS_DIAS_VENTANA) || 3,
   ALERTAS_RADIO_KM: Number(process.env.ALERTAS_RADIO_KM) || 5,
+  // Matriz de recursos: ventana (horas) de evaluaciones recientes que cuentan como demanda de camas.
+  RECURSOS_HORAS_DEMANDA: Number(process.env.RECURSOS_HORAS_DEMANDA) || 48,
   // Zona horaria con la que se cuentan los "dias" de casos.
   ZONA_HORARIA: process.env.ZONA_HORARIA || "America/Bogota",
 };
