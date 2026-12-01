@@ -8,4 +8,11 @@ module.exports = {
   AI_SERVICE_URL: (process.env.AI_SERVICE_URL || "http://localhost:8000").replace(/\/+$/, ""),
   AI_TIMEOUT_MS: Number(process.env.AI_TIMEOUT_MS) || 3000,
   AI_ACTIVO: process.env.AI_ACTIVO !== "false",
+  // Deteccion de brotes: tarea periodica (0 = apagada), dias de linea base y de ventana, y radio de vecindad.
+  ALERTAS_INTERVALO_MIN: process.env.ALERTAS_INTERVALO_MIN === undefined ? 15 : Number(process.env.ALERTAS_INTERVALO_MIN) || 0,
+  ALERTAS_DIAS_BASE: Number(process.env.ALERTAS_DIAS_BASE) || 18,
+  ALERTAS_DIAS_VENTANA: Number(process.env.ALERTAS_DIAS_VENTANA) || 3,
+  ALERTAS_RADIO_KM: Number(process.env.ALERTAS_RADIO_KM) || 5,
+  // Zona horaria con la que se cuentan los "dias" de casos.
+  ZONA_HORARIA: process.env.ZONA_HORARIA || "America/Bogota",
 };

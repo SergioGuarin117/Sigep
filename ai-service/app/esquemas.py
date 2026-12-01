@@ -5,7 +5,7 @@ el servicio de IA nunca debe recibir nombres, documentos ni identificadores de p
 """
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator
 
 Nivel = Literal["verde", "amarillo", "rojo", "negro"]
 
@@ -50,3 +50,66 @@ class SalidaTriage(BaseModel):
     factores: list[Factor]
     avisos: list[str]
     version_modelo: str
+
+
+# ---------------------------------------------------------------- brotes
+SindromeVigilado = Literal["febril", "gastrointestinal", "respiratorio", "trauma", "otro"]
+NivelAlerta = Literal["moderada", "alta", "critica"]
+
+
+class Vecino(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: int = Field(ge=1)
+    distancia_m: int = Field(ge=0)
+
+
+class AlbergueSerie(BaseModel):
+    """Conteos diarios de casos NUEVOS por sindrome (mas antiguo -> mas reciente). Solo cifras agregadas."""
+    model_config = ConfigDict(extra="forbid")
+    id: int = Field(ge=1)
+    poblacion: int = Field(0, ge=0, le=1_000_000)
+    vecinos: list[Vecino] = Field(default_factory=list, max_length=50)
+    series: dict[SindromeVigilado, list[int]]
+
+    @field_validator("series")
+    @classmethod
+    def _series(cls, v):
+        for serie in v.values():
+            if len(serie) > 90 or any(n < 0 or n > 100_000 for n in serie):
+                raise ValueError("serie invalida: maximo 90 dias y conteos entre 0 y 100000")
+        return v
+
+
+class EntradaBrotes(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dias: int = Field(3, ge=1, le=14)
+    albergues: list[AlbergueSerie] = Field(max_length=300)
+
+    @model_validator(mode="after")
+    def _misma_longitud(self):
+        largos = {len(s) for a in self.albergues for s in a.series.values()}
+        if len(largos) > 1:
+            raise ValueError("todas las series deben tener la misma longitud")
+        if largos and min(largos) <= self.dias:
+            raise ValueError("cada serie debe tener mas dias que la ventana de analisis")
+        return self
+
+
+class Brote(BaseModel):
+    albergue_id: int
+    sindrome: Literal["febril", "gastrointestinal", "respiratorio"]
+    nivel: NivelAlerta
+    casos_ventana: int
+    esperados: float
+    p_valor: float
+    riesgo: float
+    tasa_ataque: Optional[float] = None
+    vecinos_afectados: list[int]
+    motivos: list[str]
+    avisos: list[str]
+
+
+class SalidaBrotes(BaseModel):
+    brotes: list[Brote]
+    analizados: int
+    version: str
