@@ -2,6 +2,12 @@
 
 Servicio de Inteligencia Artificial (Python, FastAPI) de SIGEP.
 
+## Detección de brotes
+
+`POST /brotes/detectar` recibe conteos diarios de casos nuevos por albergue y síndrome (solo cifras, sin personas),
+la población y los albergues vecinos, y devuelve los brotes probables con nivel, p-valor y motivos. Es estadística
+explicable (exceso de casos con Poisson, tasa de ataque y agrupación espacial); detalle en `docs/ia.md`.
+
 ## Triage asistido
 
 `POST /triage/predecir` recibe signos vitales, síntomas, edad y estado clínico (sin nombres ni

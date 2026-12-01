@@ -22,6 +22,7 @@ igual con `sugerencia_ia.disponible = false`.
 |---|---|
 | `GET /health` | Estado, versión del modelo y métricas de validación |
 | `POST /triage/predecir` | Recibe signos vitales, síntomas, edad, gestación, conciencia, estado clínico y traslado; devuelve `nivel`, `probabilidades`, `puntaje`, `confianza`, `factores`, `avisos` y `version_modelo`. Rechaza (422) valores fuera de rango y **cualquier campo extra** (por ejemplo `nombres`) |
+| `POST /brotes/detectar` | Recibe conteos diarios de casos nuevos por albergue y síndrome (más población y albergues vecinos); devuelve los brotes con `nivel`, `casos_ventana`, `esperados`, `p_valor`, `riesgo`, `tasa_ataque`, `vecinos_afectados`, `motivos` y `avisos`. Solo cifras: rechaza (422) cualquier campo extra |
 | `GET /docs` | Documentación interactiva (Swagger) |
 
 ## El modelo
@@ -46,12 +47,26 @@ igual con `sugerencia_ia.disponible = false`.
   no que acierte con pacientes reales.
 - La IA solo sugiere; el sistema nunca asigna un nivel sin confirmación médica.
 
+## Detección de brotes (`app/brotes.py`)
+
+No es un modelo entrenado sino estadística simple y explicable:
+
+- **Exceso de casos.** Por albergue y síndrome infeccioso (febril, gastrointestinal, respiratorio) compara los casos de
+  los últimos 3 días con lo esperado según los ~18 días previos (tasa suavizada, con mínimo de 0,1 casos/día) usando la
+  cola de una distribución de Poisson. Mínimo 3 casos.
+- **Niveles.** `moderada`: p < 0,05; `alta`: p < 0,01 y 5 casos o más; `critica`: p < 0,001 y 8 o más.
+- **Tasa de ataque.** Con 5 % o más de las personas alojadas afectadas, sube un nivel.
+- **Agrupación espacial.** Los vecinos los calcula PostGIS en el backend. Con 2 o más albergues vecinos con señal del
+  mismo síndrome, sube un nivel; con uno, solo lo anota en los motivos.
+- **Límites.** Con poco historial la línea base es inestable (el servicio lo avisa); no distingue causas ni reemplaza la
+  vigilancia epidemiológica: las alertas son para que una persona las revise y decida.
+
 ## Privacidad
 
-Al servicio solo viajan datos clínicos. El backend no envía nombres, documentos, notas libres ni identificadores, y el
-esquema del servicio rechaza campos desconocidos.
+Al servicio solo viajan datos clínicos (triage) o conteos agregados por albergue y día (brotes). El backend no envía
+nombres, documentos, notas libres ni identificadores de personas, y el esquema del servicio rechaza campos desconocidos.
 
 ## Pruebas
 
 - `cd ai-service && pip install -r requirements-dev.txt && pytest` (modelo, esquemas y API).
-- `cd backend && npm test` (reglas y cliente de IA con un servidor falso).
+- `cd backend && npm test` (reglas, cliente de IA y tarea periódica, con un servidor falso).

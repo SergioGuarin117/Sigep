@@ -208,6 +208,35 @@ Son criterios simplificados de apoyo: deben validarse con el equipo médico ante
 signos vitales la `confianza` baja y un resultado verde trae un aviso (no descarta gravedad). Pruebas del motor: `npm test`
 dentro de `backend/`.
 
+## Alertas epidemiológicas (`/api/alertas`)
+
+Todas las rutas exigen sesión. Una alerta tiene `sindrome`, `nivel` (`moderada|alta|critica`), `estado`
+(`evaluacion|seguimiento|intervencion|resuelta`), `origen` (`ia|manual`), `casos_detectados`, la ventana de análisis y,
+si la generó la IA, `riesgo_ia` (0 a 1) y un `detalle` con los motivos.
+
+| Método y ruta | Quién | Qué hace |
+|---|---|---|
+| `GET /api/alertas` | cualquier usuario con sesión | Lista (las sin resolver y más graves primero). Filtros: `estado`, `nivel`, `sindrome`, `origen`, `albergue_id`, `activas` (true/false), `limite`, `desplazamiento`. Incluye `activas`: conteo sin resolver por nivel |
+| `GET /api/alertas/:id` | cualquier usuario con sesión | Detalle (con `detalle.motivos`, `detalle.historial`, etc.) |
+| `POST /api/alertas` | `coordinador_municipal`, `medico_triage`; `admin_albergue` y `brigadista` solo con `albergue_id` de su albergue | Crea una alerta **manual**: `sindrome`, `nivel`, `titulo` (obligatorios), `albergue_id`, `casos_detectados`, `descripcion` |
+| `PATCH /api/alertas/:id/estado` | `coordinador_municipal`, `medico_triage`; `admin_albergue` solo en su albergue | Cambia el estado `{estado, nota?}`. Queda registrado quién, cuándo y el estado anterior en `detalle.historial`. Reabrir una resuelta: solo el coordinador |
+| `GET /api/alertas/deteccion` | coordinador, médico | Estado de la tarea periódica, parámetros, última pasada y estado de la IA |
+| `POST /api/alertas/detectar` | `coordinador_municipal` | Ejecuta una pasada de detección ahora. `200` con `creadas`, `actualizadas`, `omitidas`; `503` si la IA no responde; `409` si ya hay una en curso |
+
+**Detección automática de brotes.** Cada `ALERTAS_INTERVALO_MIN` minutos (15 por defecto; `0` la apaga) el backend:
+1. cuenta los **casos nuevos** por albergue, síndrome y día (la primera consulta de cada paciente por síndrome; una
+   consulta repetida no suma) usando `ZONA_HORARIA` (America/Bogota);
+2. calcula con **PostGIS** los albergues vecinos a menos de `ALERTAS_RADIO_KM` (5 km);
+3. envía solo esas cifras al `ai-service` (`POST /brotes/detectar`; ver `docs/ia.md`);
+4. crea una alerta `origen = ia` por cada brote, o **actualiza** la que siga sin resolver del mismo albergue y síndrome
+   (conserva su estado e historial). Si una alerta se resolvió hace menos de 24 h y no hay más casos, no se reabre.
+
+Un candado de PostgreSQL evita que dos pasadas corran a la vez. Si la IA no está disponible no se crean alertas y la
+tarea lo reintenta en la siguiente vuelta; las alertas manuales y el resto de la API no se ven afectados.
+Variables: `ALERTAS_INTERVALO_MIN`, `ALERTAS_DIAS_BASE` (18), `ALERTAS_DIAS_VENTANA` (3), `ALERTAS_RADIO_KM` (5), `ZONA_HORARIA`.
+
+Para probarlo con datos de ejemplo: `backend/db/ejemplos/simular-brote.sql` (y `limpiar-simulacion.sql` para borrarlos).
+
 ## Proteger una ruta nueva (para el equipo)
 
 ```js

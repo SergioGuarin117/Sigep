@@ -16,6 +16,7 @@ backend/
     ├── middlewares/         # verificarToken, permitirRoles, validaciones
     ├── constants/           # roles del sistema
     ├── models/              # consultas SQL (usuarioModel.js)
+    ├── services/            # logica sin HTTP ni SQL (reglas de triage, semaforo IPS, riesgo, deteccion de brotes)
     └── views/               # forma JSON de las respuestas (usuarioView.js)
 ```
 
