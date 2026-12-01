@@ -56,4 +56,6 @@ object RetrofitClient {
     val triageApi: TriageApi by lazy { retrofit.create(TriageApi::class.java) }
 
     val redApi: RedApi by lazy { retrofit.create(RedApi::class.java) }
+
+    val alertasApi: AlertasApi by lazy { retrofit.create(AlertasApi::class.java) }
 }

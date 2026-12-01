@@ -127,26 +127,50 @@ data class Paciente(
     val porConfirmar: Boolean get() = triage != null && triage.confirmado == null
 }
 
-enum class NivelAlerta(val etiqueta: String, val orden: Int, val color: Color) {
-    CRITICA("Crítica", 0, Color(0xFFC83D48)),
-    ALTA("Alta", 1, Color(0xFFE58B36)),
-    MODERADA("Moderada", 2, Color(0xFFC9A227))
+enum class NivelAlerta(val etiqueta: String, val orden: Int, val color: Color, val valor: String) {
+    CRITICA("Crítica", 0, Color(0xFFC83D48), "critica"),
+    ALTA("Alta", 1, Color(0xFFE58B36), "alta"),
+    MODERADA("Moderada", 2, Color(0xFFC9A227), "moderada");
+
+    companion object {
+        fun desdeValor(valor: String?): NivelAlerta = entries.firstOrNull { it.valor == valor } ?: MODERADA
+    }
 }
 
-enum class EstadoAlerta(val etiqueta: String) {
-    EVALUACION("En evaluación"),
-    SEGUIMIENTO("En seguimiento"),
-    INTERVENCION("En intervención"),
-    RESUELTA("Resuelta")
+enum class EstadoAlerta(val etiqueta: String, val valor: String) {
+    EVALUACION("En evaluación", "evaluacion"),
+    SEGUIMIENTO("En seguimiento", "seguimiento"),
+    INTERVENCION("En intervención", "intervencion"),
+    RESUELTA("Resuelta", "resuelta");
+
+    companion object {
+        fun desdeValor(valor: String?): EstadoAlerta = entries.firstOrNull { it.valor == valor } ?: EVALUACION
+    }
 }
 
+/** Un cambio de estado registrado por el personal. */
+data class EntradaHistorial(
+    val estado: EstadoAlerta,
+    val enMillis: Long?,
+    val nota: String? = null
+)
+
+/** Alerta epidemiológica tal como se muestra (viene de la API: detectada por la IA o creada por el personal). */
 data class Alerta(
     val id: Long,
     val nivel: NivelAlerta,
     val titulo: String,
     val ubicacion: String,
     val creadaEn: Long,
-    val estado: EstadoAlerta
+    val estado: EstadoAlerta,
+    val albergueId: Long? = null,
+    val deIa: Boolean = false,
+    val sindrome: String? = null,
+    val casos: Int = 0,
+    val riesgoIa: Double? = null,
+    val motivos: List<String> = emptyList(),
+    val descripcion: String? = null,
+    val historial: List<EntradaHistorial> = emptyList()
 )
 
 enum class EstadoEquipo(val etiqueta: String) {

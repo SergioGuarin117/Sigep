@@ -1,5 +1,9 @@
 package com.example.sigep.view
 
+import com.example.sigep.controller.AlertasController
+import com.example.sigep.controller.ResultadoDeteccion
+import com.example.sigep.controller.ResultadoGuardar
+import com.example.sigep.controller.ResultadoSync
 import com.example.sigep.model.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +26,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,19 +39,82 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
+private const val MAXIMO_TITULO = 200
+
+/**
+ * Alertas epidemiologicas de la API: las detecta la IA (exceso de casos por albergue y sindrome) o las crea el
+ * personal. Quien puede crear y cambiar estados lo define CapacidadReglas/AlertasReglas (igual que el servidor).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ContenidoAlertas(repo: RepositorioSigep) {
+fun ContenidoAlertas(
+    repo: RepositorioSigep,
+    rol: Rol,
+    albergueId: Long?,
+    onMensaje: (String) -> Unit
+) {
     var pestana by rememberSaveable { mutableIntStateOf(0) }
     var expandida by remember { mutableStateOf<Long?>(null) }
     var creando by remember { mutableStateOf(false) }
-    var porEliminar by remember { mutableStateOf<Alerta?>(null) }
+    var cargando by remember { mutableStateOf(true) }
+    var ocupado by remember { mutableStateOf(false) }
+    var aviso by remember { mutableStateOf<String?>(null) }
+    val alcance = rememberCoroutineScope()
+
+    fun actualizar() {
+        alcance.launch {
+            cargando = true
+            aviso = when (AlertasController.sincronizar(repo)) {
+                ResultadoSync.EXITO -> null
+                ResultadoSync.SIN_CONEXION -> "Sin conexión con el servidor: se muestran los últimos datos guardados."
+                ResultadoSync.SIN_PERMISO -> "Tu rol no tiene permiso para ver las alertas."
+                ResultadoSync.ERROR -> "No se pudieron cargar las alertas. Intenta de nuevo."
+            }
+            cargando = false
+        }
+    }
+    LaunchedEffect(Unit) { actualizar() }
+
+    fun cambiarEstado(alerta: Alerta, estado: EstadoAlerta) {
+        if (ocupado) return
+        alcance.launch {
+            ocupado = true
+            onMensaje(
+                when (val r = AlertasController.cambiarEstado(repo, alerta, estado)) {
+                    ResultadoGuardar.Exito -> "Estado actualizado: ${estado.etiqueta.lowercase()}."
+                    is ResultadoGuardar.Rechazado -> r.mensaje
+                    ResultadoGuardar.SinConexion -> "Sin conexión: no se guardó el cambio."
+                }
+            )
+            ocupado = false
+        }
+    }
+
+    fun buscarBrotes() {
+        if (ocupado) return
+        alcance.launch {
+            ocupado = true
+            onMensaje(
+                when (val r = AlertasController.detectar(repo)) {
+                    is ResultadoDeteccion.Exito -> resumenDeteccion(r.creadas, r.actualizadas, r.brotes)
+                    ResultadoDeteccion.IaNoDisponible -> "El servicio de IA no está disponible. Intenta más tarde."
+                    ResultadoDeteccion.EnCurso -> "Ya hay una búsqueda en curso. Intenta en unos segundos."
+                    ResultadoDeteccion.SinPermiso -> "Solo el coordinador puede buscar brotes."
+                    ResultadoDeteccion.SinConexion -> "Sin conexión con el servidor."
+                    is ResultadoDeteccion.Falla -> r.mensaje
+                }
+            )
+            ocupado = false
+        }
+    }
 
     val orden = compareBy<Alerta> { it.nivel.orden }.thenByDescending { it.creadaEn }
     val activas = repo.alertas.filter { it.estado != EstadoAlerta.RESUELTA }.sortedWith(orden)
     val resueltas = repo.alertas.filter { it.estado == EstadoAlerta.RESUELTA }.sortedByDescending { it.creadaEn }
     val lista = if (pestana == 0) activas else resueltas
+    val puedeCrear = puedeCrearAlertas(rol) && (rol == Rol.COORDINADOR_MUNICIPAL || rol == Rol.MEDICO_TRIAGE || albergueId != null)
 
     Column(Modifier.fillMaxSize()) {
         BarraContexto()
@@ -56,7 +125,16 @@ fun ContenidoAlertas(repo: RepositorioSigep) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Riesgos detectados y seguimiento de la respuesta", color = TextoSuave, fontSize = 12.sp)
+            Row {
+                Text(
+                    "Riesgos detectados y seguimiento de la respuesta",
+                    color = TextoSuave, fontSize = 12.sp, modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { actualizar() }, enabled = !cargando) {
+                    Text(if (cargando) "Actualizando…" else "Actualizar", color = AzulSigep, fontSize = 12.sp)
+                }
+            }
+            aviso?.let { BannerInfo(it) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TarjetaResumen(
@@ -79,7 +157,7 @@ fun ContenidoAlertas(repo: RepositorioSigep) {
                 onSeleccion = { pestana = it; expandida = null }
             )
 
-            if (lista.isEmpty()) {
+            if (lista.isEmpty() && !cargando) {
                 Text(
                     if (pestana == 0) "No hay alertas activas." else "Aún no hay alertas resueltas.",
                     color = TextoSuave,
@@ -105,12 +183,15 @@ fun ContenidoAlertas(repo: RepositorioSigep) {
                                     .background(alerta.nivel.color, RoundedCornerShape(4.dp))
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    alerta.nivel.etiqueta,
-                                    color = alerta.nivel.color,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        alerta.nivel.etiqueta,
+                                        color = alerta.nivel.color,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (alerta.deIa) Pastilla("Detectada por IA", AzulSigep)
+                                }
                                 Text(
                                     alerta.titulo,
                                     color = TextoOscuro,
@@ -132,7 +213,9 @@ fun ContenidoAlertas(repo: RepositorioSigep) {
                         }
 
                         if (abierta) {
-                            if (alerta.estado != EstadoAlerta.RESUELTA) {
+                            DetalleAlerta(alerta)
+                            val puedeReabrir = puedeCambiarEstadoAlerta(rol, albergueId, alerta.albergueId, alerta.estado == EstadoAlerta.RESUELTA, false)
+                            if (alerta.estado != EstadoAlerta.RESUELTA && puedeReabrir) {
                                 Text("Cambiar estado", color = TextoSuave, fontSize = 11.sp)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -146,77 +229,111 @@ fun ContenidoAlertas(repo: RepositorioSigep) {
                                         ChipSeleccion(
                                             texto = estado.etiqueta,
                                             seleccionado = alerta.estado == estado,
-                                            onClick = { repo.cambiarEstadoAlerta(alerta.id, estado) }
+                                            onClick = { if (alerta.estado != estado) cambiarEstado(alerta, estado) }
                                         )
                                     }
                                 }
-                                Row {
-                                    TextButton(onClick = {
-                                        repo.cambiarEstadoAlerta(alerta.id, EstadoAlerta.RESUELTA)
-                                        expandida = null
-                                    }) { Text("Marcar como resuelta", color = VerdeSigep) }
-                                    TextButton(onClick = { porEliminar = alerta }) {
-                                        Text("Eliminar", color = RojoSigep)
-                                    }
-                                }
+                                TextButton(enabled = !ocupado, onClick = {
+                                    cambiarEstado(alerta, EstadoAlerta.RESUELTA)
+                                    expandida = null
+                                }) { Text("Marcar como resuelta", color = VerdeSigep) }
+                            } else if (alerta.estado == EstadoAlerta.RESUELTA && puedeReabrir) {
+                                TextButton(enabled = !ocupado, onClick = {
+                                    cambiarEstado(alerta, EstadoAlerta.EVALUACION)
+                                    expandida = null
+                                }) { Text("Reabrir alerta", color = AzulSigep) }
                             } else {
-                                Row {
-                                    TextButton(onClick = {
-                                        repo.cambiarEstadoAlerta(alerta.id, EstadoAlerta.EVALUACION)
-                                        expandida = null
-                                    }) { Text("Reabrir alerta", color = AzulSigep) }
-                                    TextButton(onClick = { porEliminar = alerta }) {
-                                        Text("Eliminar", color = RojoSigep)
-                                    }
-                                }
+                                Text(
+                                    if (alerta.estado == EstadoAlerta.RESUELTA) {
+                                        "Solo el coordinador puede reabrir una alerta resuelta."
+                                    } else {
+                                        "Solo lectura: el estado lo cambian el coordinador, el médico o el administrador de ese albergue."
+                                    },
+                                    color = TextoSuave, fontSize = 11.sp
+                                )
                             }
                         }
                     }
                 }
             }
 
-            BotonPrimario("Nueva alerta", onClick = { creando = true })
+            if (puedeCrear) BotonPrimario("Nueva alerta", onClick = { creando = true })
+            if (puedeBuscarBrotes(rol)) {
+                BotonTextoCentrado(
+                    if (ocupado) "Buscando…" else "Buscar brotes ahora",
+                    onClick = { buscarBrotes() },
+                    color = AzulSigep
+                )
+            }
         }
     }
 
     if (creando) {
         DialogoNuevaAlerta(
+            rol = rol,
+            albergueIdPropio = albergueId,
             onCancelar = { creando = false },
-            onCrear = { nivel, titulo, ubicacion ->
-                repo.agregarAlerta(nivel, titulo, ubicacion)
-                pestana = 0
+            onCrear = { nivel, sindrome, titulo, albergue, descripcion ->
                 creando = false
+                alcance.launch {
+                    ocupado = true
+                    onMensaje(
+                        when (val r = AlertasController.crear(repo, nivel, sindrome, titulo, albergue, descripcion)) {
+                            ResultadoGuardar.Exito -> "Alerta creada."
+                            is ResultadoGuardar.Rechazado -> r.mensaje
+                            ResultadoGuardar.SinConexion -> "Sin conexión: no se creó la alerta."
+                        }
+                    )
+                    pestana = 0
+                    ocupado = false
+                }
             }
         )
     }
+}
 
-    porEliminar?.let { alerta ->
-        AlertDialog(
-            onDismissRequest = { porEliminar = null },
-            title = { Text("Eliminar alerta") },
-            text = { Text("¿Eliminar «${alerta.titulo}»? Esta acción no se puede deshacer.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    repo.eliminarAlerta(alerta.id)
-                    porEliminar = null
-                    expandida = null
-                }) { Text("Eliminar", color = RojoSigep) }
-            },
-            dismissButton = { TextButton(onClick = { porEliminar = null }) { Text("Cancelar") } },
-            containerColor = Color.White
-        )
+/** Parte expandida de una alerta: de que trata, por que se genero y como ha evolucionado. */
+@Composable
+private fun DetalleAlerta(alerta: Alerta) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilaDato("Síndrome", etiquetaSindromeAlerta(alerta.sindrome))
+        if (alerta.casos > 0) FilaDato("Casos en la ventana", alerta.casos.toString())
+        porcentajeRiesgo(alerta.riesgoIa)?.let { FilaDato("Riesgo estimado por la IA", "$it %") }
+        FilaDato("Origen", if (alerta.deIa) "Detectada automáticamente" else "Registrada por el personal")
+        alerta.descripcion?.let { Text(it, color = TextoOscuro, fontSize = 12.sp) }
+        if (alerta.motivos.isNotEmpty()) {
+            Text("Por qué se generó", color = TextoSuave, fontSize = 11.sp)
+            alerta.motivos.forEach { Text("• $it", color = TextoOscuro, fontSize = 12.sp) }
+        }
+        if (alerta.historial.isNotEmpty()) {
+            Text("Seguimiento", color = TextoSuave, fontSize = 11.sp)
+            alerta.historial.take(3).forEach { h ->
+                val cuando = h.enMillis?.let { " · ${hace(it)}" }.orEmpty()
+                val nota = h.nota?.let { " — $it" }.orEmpty()
+                Text("• ${h.estado.etiqueta}$cuando$nota", color = TextoOscuro, fontSize = 12.sp)
+            }
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DialogoNuevaAlerta(
+    rol: Rol,
+    albergueIdPropio: Long?,
     onCancelar: () -> Unit,
-    onCrear: (NivelAlerta, String, String) -> Unit
+    onCrear: (NivelAlerta, String, String, Long?, String?) -> Unit
 ) {
+    // Administrador y brigadista solo pueden crear alertas en su albergue; coordinador y médico, en cualquiera o en todo el municipio.
+    val limitadoAlSuyo = rol == Rol.ADMIN_ALBERGUE || rol == Rol.BRIGADISTA
+    val propio = AlberguesCache.porId(albergueIdPropio)?.nombre
+    val opciones = if (limitadoAlSuyo) listOfNotNull(propio) else listOf(UBICACION_MUNICIPIO) + ALBERGUES
+
     var nivel by remember { mutableStateOf(NivelAlerta.ALTA) }
+    var sindrome by remember { mutableStateOf("otro") }
     var titulo by remember { mutableStateOf("") }
-    var ubicacion by remember { mutableStateOf("") }
+    var descripcion by remember { mutableStateOf("") }
+    var ubicacion by remember { mutableStateOf(if (limitadoAlSuyo) propio.orEmpty() else "") }
     var intento by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -237,25 +354,40 @@ private fun DialogoNuevaAlerta(
                 CampoFormulario(
                     etiqueta = "Descripción del riesgo",
                     valor = titulo,
-                    onCambio = { titulo = it },
+                    onCambio = { if (it.length <= MAXIMO_TITULO) titulo = it },
                     placeholder = "Ej. Agua no segura para consumo",
                     obligatorio = true,
                     error = if (intento && titulo.isBlank()) "Escribe una descripción" else null
                 )
                 Selector(
+                    etiqueta = "Tipo de riesgo",
+                    opciones = SINDROMES_ALERTA.map { etiquetaSindromeAlerta(it) },
+                    seleccion = etiquetaSindromeAlerta(sindrome),
+                    onSeleccion = { e -> sindrome = SINDROMES_ALERTA.first { etiquetaSindromeAlerta(it) == e } }
+                )
+                Selector(
                     etiqueta = "Ubicación",
-                    opciones = ALBERGUES,
+                    opciones = opciones,
                     seleccion = ubicacion,
                     onSeleccion = { ubicacion = it },
                     obligatorio = true,
-                    error = if (intento && ubicacion.isBlank()) "Selecciona el albergue" else null
+                    error = if (intento && ubicacion.isBlank()) "Selecciona dónde ocurre" else null
+                )
+                CampoFormulario(
+                    etiqueta = "Detalles (opcional)",
+                    valor = descripcion,
+                    onCambio = { descripcion = it },
+                    minLineas = 2
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 intento = true
-                if (titulo.isNotBlank() && ubicacion.isNotBlank()) onCrear(nivel, titulo, ubicacion)
+                if (titulo.isNotBlank() && ubicacion.isNotBlank()) {
+                    val albergueId = if (ubicacion == UBICACION_MUNICIPIO) null else AlberguesCache.porNombre(ubicacion)?.id
+                    onCrear(nivel, sindrome, titulo, albergueId, descripcion.takeIf { it.isNotBlank() })
+                }
             }) { Text("Crear", color = AzulSigep, fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } }
