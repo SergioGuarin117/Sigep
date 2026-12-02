@@ -113,3 +113,81 @@ class SalidaBrotes(BaseModel):
     brotes: list[Brote]
     analizados: int
     version: str
+
+
+# ---------------------------------------------------------------- recursos
+TipoRecurso = Literal["cama", "medicamento", "insumo", "personal"]
+
+
+class Centro(BaseModel):
+    """IPS o albergue. Solo un identificador y el nombre del lugar (nunca datos de personas)."""
+    model_config = ConfigDict(extra="forbid")
+    tipo: Literal["ips", "albergue"]
+    id: int = Field(ge=1)
+    nombre: Optional[str] = Field(None, max_length=160)
+
+
+class CentroRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tipo: Literal["ips", "albergue"]
+    id: int = Field(ge=1)
+
+
+class Necesidad(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tipo: TipoRecurso
+    clave: str = Field(min_length=1, max_length=80)
+    etiqueta: str = Field(min_length=1, max_length=120)
+    centro: Centro
+    faltante: int = Field(ge=1, le=100_000)
+    prioridad: int = Field(2, ge=1, le=3)
+
+
+class Excedente(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tipo: TipoRecurso
+    clave: str = Field(min_length=1, max_length=80)
+    etiqueta: str = Field(min_length=1, max_length=120)
+    centro: Centro
+    disponible: int = Field(ge=1, le=100_000)
+
+
+class Distancia(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    origen: CentroRef
+    destino: CentroRef
+    metros: int = Field(ge=0, le=10_000_000)
+
+
+class EntradaRecursos(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    necesidades: list[Necesidad] = Field(max_length=500)
+    excedentes: list[Excedente] = Field(max_length=500)
+    distancias: list[Distancia] = Field(default_factory=list, max_length=20_000)
+
+
+class Recomendacion(BaseModel):
+    tipo: TipoRecurso
+    clave: str
+    etiqueta: str
+    cantidad: int
+    origen: Centro
+    destino: Centro
+    distancia_m: Optional[int] = None
+    prioridad: int
+    justificacion: str
+
+
+class SinCubrir(BaseModel):
+    tipo: TipoRecurso
+    clave: str
+    etiqueta: str
+    centro: Centro
+    faltante: int
+    prioridad: int
+
+
+class SalidaRecursos(BaseModel):
+    recomendaciones: list[Recomendacion]
+    sin_cubrir: list[SinCubrir]
+    version: str

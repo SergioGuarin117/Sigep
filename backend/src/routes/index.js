@@ -7,6 +7,8 @@ const grupoFamiliarRoutes = require("./grupoFamiliarRoutes");
 const alertaRoutes = require("./alertaRoutes");
 const ipsRoutes = require("./ipsRoutes");
 const riesgoRoutes = require("./riesgoRoutes");
+const matrizRoutes = require("./matrizRoutes");
+const recomendacionRoutes = require("./recomendacionRoutes");
 const triageRoutes = require("./triageRoutes");
 const pacienteRoutes = require("./pacienteRoutes");
 const healthRoutes = require("./healthRoutes");
@@ -21,6 +23,8 @@ router.use("/api/pacientes", pacienteRoutes);
 router.use("/api/alertas", alertaRoutes);
 router.use("/api/ips", ipsRoutes);
 router.use("/api/riesgo", riesgoRoutes);
+router.use("/api/matriz", matrizRoutes);
+router.use("/api/recomendaciones", recomendacionRoutes);
 router.use("/api/triage", triageRoutes);
 router.use("/", healthRoutes);
 

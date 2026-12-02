@@ -237,6 +237,32 @@ Variables: `ALERTAS_INTERVALO_MIN`, `ALERTAS_DIAS_BASE` (18), `ALERTAS_DIAS_VENT
 
 Para probarlo con datos de ejemplo: `backend/db/ejemplos/simular-brote.sql` (y `limpiar-simulacion.sql` para borrarlos).
 
+## Matriz demanda vs. capacidad (`/api/matriz`) y recomendaciones (`/api/recomendaciones`)
+
+La **matriz** cruza lo que necesitan los albergues con lo que tiene la red asistencial:
+
+- **Demanda de camas.** Cada persona alojada (no cerrada) cuenta con su **última evaluación de triage** de las últimas
+  `RECURSOS_HORAS_DEMANDA` horas (48 por defecto): estado `critico` pide cama UCI, `grave` urgencias y `requiere_traslado`
+  cama general. La demanda de un albergue se asigna a la **IPS activa más cercana** (PostGIS).
+- **Capacidad.** Camas libres por IPS y tipo. Se reserva el 15 % del total (mínimo 1). `balance = libres - demanda`:
+  `deficit` si es negativo, `ajustado` si queda por debajo de la reserva y `suficiente` en otro caso (`sin_datos` si no hay camas ni demanda).
+- **Inventario y personal.** Cuentan los ítems bajo el stock mínimo y los perfiles con menos del 25 % disponible (o ninguno).
+- **Personal para albergues.** Un albergue con alertas activas pide enfermería: 2 por alerta crítica y 1 por alta (máximo 3).
+
+| Método y ruta | Quién | Qué hace |
+|---|---|---|
+| `GET /api/matriz` | `coordinador_municipal`, `medico_triage`, `director_ips` | `resumen`, `recursos` (filas municipales: camas por tipo y personal), `ips` (celdas de camas, inventario y personal con su estado) y `albergues` (demanda, IPS asignada y distancia, alertas, personal requerido) |
+| `GET /api/recomendaciones` | mismos roles (el director solo ve las de su IPS) | Lista (`sugerida` primero). Filtros `estado`, `limite`, `desplazamiento`. Incluye `sugeridas` |
+| `POST /api/recomendaciones/generar` | `coordinador_municipal` | Calcula necesidades y excedentes, pide el reparto a la IA y **reemplaza** las `sugeridas`. `200` con `generadas`, `reemplazadas`, `ya_aprobadas`, `sin_cubrir`; `503` si la IA no responde (no se pierde nada); `409` si ya hay una en curso |
+| `PATCH /api/recomendaciones/:id/estado` | `coordinador_municipal` | `{estado}`: `aprobada` (desde `sugerida`), `rechazada` (desde `sugerida` o `aprobada`), `ejecutada` (desde `aprobada`). Otra transición: `409`. Guarda quién y cuándo |
+
+Una recomendación indica `tipo` (`cama|medicamento|insumo|personal`), `descripcion` (el recurso), `cantidad`, `origen` y
+`destino` (`{tipo: ips|albergue, id, nombre}`) y `justificacion`. Las **aprobadas** que aún no se ejecutan cuentan como
+comprometidas: al volver a generar no se piden otra vez. Marcar `ejecutada` solo registra la decisión; las IPS siguen
+actualizando su capacidad en `/api/ips`. La matriz funciona aunque la IA esté caída; solo generar necesita la IA.
+
+Para probarlo: `backend/db/ejemplos/simular-saturacion.sql` (y `limpiar-saturacion.sql`).
+
 ## Proteger una ruta nueva (para el equipo)
 
 ```js
