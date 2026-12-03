@@ -59,4 +59,6 @@ object RetrofitClient {
 
     val alertasApi: AlertasApi by lazy { retrofit.create(AlertasApi::class.java) }
     val matrizApi: MatrizApi by lazy { retrofit.create(MatrizApi::class.java) }
+
+    val reportesApi: ReportesApi by lazy { retrofit.create(ReportesApi::class.java) }
 }

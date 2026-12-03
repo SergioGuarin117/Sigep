@@ -232,7 +232,7 @@ fun PantallaPrincipal(
 
                 Pestana.EQUIPOS -> ContenidoEquipos(repo)
 
-                Pestana.REPORTES -> ContenidoReportes(repo)
+                Pestana.REPORTES -> ContenidoReportes(repo, rol, onMensaje = { mensaje = it })
 
                 Pestana.USUARIOS -> ContenidoUsuarios(miId)
             }

@@ -125,4 +125,5 @@ module.exports = {
   leerPaginacion,
   leerBooleanoQuery,
   validarCampos,
+  esFecha,
 };
