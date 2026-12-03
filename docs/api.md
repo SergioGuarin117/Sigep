@@ -263,6 +263,27 @@ actualizando su capacidad en `/api/ips`. La matriz funciona aunque la IA esté c
 
 Para probarlo: `backend/db/ejemplos/simular-saturacion.sql` (y `limpiar-saturacion.sql`).
 
+## Reportes y exportación (`/api/reportes`)
+
+Balance de situación y descarga de datos **anónimos**: nunca incluyen nombres, documentos, teléfonos ni fecha de nacimiento
+(solo la edad en años). Los días se cuentan en la zona `ZONA_HORARIA` (por defecto `America/Bogota`).
+
+| Método y ruta | Quién | Qué hace |
+|---|---|---|
+| `GET /api/reportes/resumen?dias=7` | `coordinador_municipal`, `admin_albergue`, `director_ips` | JSON con `periodo`, `casos` (registrados, activos, cerrados, `nuevos_24h`, `sin_evaluacion`, `en_periodo`, `requieren_traslado` y `por_dia` con un punto por día), `triage_activos`, `sindromes_activos` y `alertas`. `dias` de 1 a 90 (7 por defecto) |
+| `GET /api/reportes/casos` | `coordinador_municipal`, `admin_albergue` | Un caso por fila: `numero`, `albergue`, `sexo`, `edad`, `gestante`, `estado`, `nivel` (el confirmado o el sugerido), `sindrome`, `estado_clinico`, `requiere_traslado` y fechas |
+| `GET /api/reportes/alertas` | `coordinador_municipal`, `admin_albergue`, `director_ips` | Alertas con `nivel`, `estado`, `sindrome`, `casos_detectados`, `riesgo_ia` y `origen` |
+
+Las exportaciones aceptan `formato=json` (por defecto) o `formato=csv`, y `desde` / `hasta` (`AAAA-MM-DD`, inclusivos).
+El alcance depende del rol: el coordinador ve toda la red, el administrador de albergue **solo su albergue** (no puede
+pedir otro) y el director de IPS no recibe casos. Cada respuesta es una descarga (`Content-Disposition`) con el total en
+`X-Total-Filas`; el tope es de 20 000 filas y, si se alcanza, `X-Exportacion-Truncada: true` (en JSON, `truncado`).
+
+El CSV va en UTF-8 con BOM (Excel lo abre bien), separado por comas y con saltos `CRLF`. Las celdas de texto que empiezan
+con `=`, `+`, `-` o `@` se prefijan con una comilla simple para que Excel o Sheets no las ejecuten como fórmula.
+
+El PDF se genera en la app (Android, `PdfDocument`), sin enviar datos a terceros; también se puede compartir como texto.
+
 ## Proteger una ruta nueva (para el equipo)
 
 ```js
