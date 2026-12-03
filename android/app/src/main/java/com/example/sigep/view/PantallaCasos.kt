@@ -263,7 +263,7 @@ private fun VistaPacientes(
                 Tarjeta(Modifier.fillMaxWidth()) {
                     ordenados.forEachIndexed { i, p ->
                         if (i > 0) HorizontalDivider(color = BordeSuave)
-                        FilaPaciente(p, onAbrir = { onAbrir(p.id) })
+                        FilaPaciente(p, evaluacionEnCola(repo, p.id), onAbrir = { onAbrir(p.id) })
                     }
                 }
             }
@@ -283,7 +283,7 @@ private fun VistaPacientes(
 }
 
 @Composable
-private fun FilaPaciente(p: Paciente, onAbrir: () -> Unit) {
+private fun FilaPaciente(p: Paciente, evaluacionEnCola: Boolean, onAbrir: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -300,7 +300,9 @@ private fun FilaPaciente(p: Paciente, onAbrir: () -> Unit) {
             )
             val t = p.triage
             when {
+                p.sinEnviar -> Text("Sin enviar · se enviará con conexión", color = Color(0xFFB8741A), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 p.cerrado -> Text("Dado de alta", color = VerdeSigep, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                evaluacionEnCola && t == null -> Text("Evaluación sin enviar", color = Color(0xFFB8741A), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 t == null -> Text("Sin evaluar", color = Color(0xFFB8741A), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 else -> Text(
                     listOfNotNull(t.sindrome?.etiqueta, t.estado?.etiqueta).joinToString(" · ")
@@ -491,6 +493,7 @@ private fun VistaDetalle(
                         }
                         p.nivel?.let { EtiquetaTriage(it) }
                     }
+                    if (p.sinEnviar) Pastilla("Sin enviar", Color(0xFFB8741A))
                     if (p.cerrado) Pastilla("Dado de alta", VerdeSigep)
                     HorizontalDivider(Modifier.padding(vertical = 4.dp), color = BordeSuave)
                     FilaDato("Tipo de sangre", p.tipoSangre)
@@ -506,7 +509,7 @@ private fun VistaDetalle(
 
             BotonPrimario(
                 texto = if (p.cerrado) "Reabrir caso" else "Dar de alta",
-                enabled = !guardandoAlta,
+                enabled = !guardandoAlta && !p.sinEnviar, // el alta se pide al servidor: antes hay que enviar el registro
                 onClick = {
                     alcance.launch {
                         guardandoAlta = true
@@ -552,8 +555,29 @@ private fun TarjetaTriage(
 
     Text("Triage", color = TextoOscuro, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
+    // Evaluaciones tomadas sin conexion: el nivel lo calcula el servidor cuando las recibe.
+    val enEspera = evaluacionesDe(repo.pendientes.toList(), p.id)
+    val porEnviar = enEspera.count { it.estado == EstadoPendiente.EN_COLA }
+    val rechazadas = enEspera.count { it.estado == EstadoPendiente.RECHAZADO }
+    if (porEnviar > 0) {
+        BannerInfo(
+            if (porEnviar == 1) "1 evaluación guardada en este teléfono. El nivel de triage se calculará al enviarla."
+            else "$porEnviar evaluaciones guardadas en este teléfono. El nivel se calculará al enviarlas.",
+            fondo = Color(0xFFFDF0DE),
+            color = Color(0xFFB8741A)
+        )
+    }
+    if (rechazadas > 0) {
+        BannerInfo(
+            "$rechazadas evaluación rechazada por el servidor. Toca la franja de envíos pendientes para revisarla.",
+            fondo = Color(0xFFFBE9EA),
+            color = RojoSigep
+        )
+    }
+
     val resumen = p.triage
     if (resumen == null) {
+        if (porEnviar > 0) return
         BannerInfo(
             "Este paciente aún no tiene evaluación clínica. Registra los signos vitales para obtener el nivel sugerido.",
             fondo = Color(0xFFFDF0DE),
@@ -728,3 +752,7 @@ private fun DatosEvaluacion(e: EvaluacionDto) {
         fontSize = 11.sp
     )
 }
+
+/** ¿Hay una evaluacion de este paciente esperando conexion para enviarse? */
+private fun evaluacionEnCola(repo: RepositorioSigep, pacienteId: Long): Boolean =
+    evaluacionesDe(repo.pendientes.toList(), pacienteId).any { it.estado == EstadoPendiente.EN_COLA }

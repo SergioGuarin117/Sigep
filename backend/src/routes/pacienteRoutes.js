@@ -12,6 +12,7 @@ const { validarRegistro, validarTipo } = require("../middlewares/validarHistoria
 const triageController = require("../controllers/triageController");
 const { validarEvaluacion } = require("../middlewares/validarTriage");
 const { ROLES_CENSO } = require("../constants/roles");
+const { claveIdempotencia } = require("../middlewares/idempotencia");
 
 const router = express.Router();
 const idPaciente = validarIdParam("id", "El id del paciente");
@@ -21,11 +22,11 @@ router.use(verificarToken, permitirRoles(...ROLES_CENSO));
 
 router.get("/", validarFiltrosPacientes, pacienteController.listar);
 router.get("/:id", idPaciente, pacienteController.obtener);
-router.post("/", validarCreacionPaciente, pacienteController.crear);
+router.post("/", claveIdempotencia, validarCreacionPaciente, pacienteController.crear);
 router.patch("/:id", idPaciente, validarCambiosPaciente, pacienteController.actualizar);
 
 // Triage del paciente. Va ANTES de la ruta generica /:id/:tipo de la historia clinica.
-router.post("/:id/triage", idPaciente, validarEvaluacion, triageController.evaluar);
+router.post("/:id/triage", idPaciente, claveIdempotencia, validarEvaluacion, triageController.evaluar);
 router.get("/:id/triage", idPaciente, triageController.historial);
 
 // Historia clinica: /api/pacientes/:id/(morbilidades|medicamentos|vacunas)

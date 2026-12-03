@@ -20,11 +20,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun PantallaPrincipal(
@@ -48,7 +52,7 @@ fun PantallaPrincipal(
     onCerrarSesion: () -> Unit
 ) {
     val contexto = LocalContext.current
-    val repo = remember { RepositorioSigep(contexto.applicationContext) }
+    val repo = remember { RepositorioSigep(contexto.applicationContext, miId) }
     val borrador = remember { BorradorPaciente() }
 
     val visibles = remember(rol) { Pestana.paraRol(rol) }
@@ -69,6 +73,31 @@ fun PantallaPrincipal(
         if (mensaje != null) {
             delay(4000)
             mensaje = null
+        }
+    }
+
+    // ---- Envios guardados sin conexion: salen solos al abrir la app, al volver la senal y cada 30 s mientras haya cola.
+    val alcanceEnvio = rememberCoroutineScope()
+    val enviando by SincronizacionController.enviando.collectAsState()
+    var verPendientes by remember { mutableStateOf(false) }
+    var confirmarSalida by remember { mutableStateOf(false) }
+    val hayEnCola = repo.pendientes.any { it.estado == EstadoPendiente.EN_COLA }
+
+    fun enviarPendientes(manual: Boolean) {
+        alcanceEnvio.launch {
+            val r = SincronizacionController.enviarPendientes(repo)
+            if (r == null) {
+                if (manual && !hayEnCola) mensaje = "No hay envíos pendientes."
+            } else {
+                r.mensaje(manual)?.let { mensaje = it }
+            }
+        }
+    }
+    AlRecuperarRed { enviarPendientes(manual = false) }
+    LaunchedEffect(hayEnCola) {
+        while (hayEnCola) {
+            delay(30_000)
+            enviarPendientes(manual = false)
         }
     }
 
@@ -149,6 +178,7 @@ fun PantallaPrincipal(
         modifier = Modifier.imePadding(),
         containerColor = FondoApp,
         topBar = {
+            Column {
             Encabezado(
                 titulo = titulo,
                 alertasActivas = alertasActivas,
@@ -160,8 +190,10 @@ fun PantallaPrincipal(
                     } else volverCasos()
                 }) else null,
                 onCampana = { pestana = Pestana.ALERTAS },
-                onCerrarSesion = onCerrarSesion
+                onCerrarSesion = { if (repo.pendientes.isNotEmpty()) confirmarSalida = true else onCerrarSesion() }
             )
+            BarraPendientes(repo, enviando, onEnviar = { enviarPendientes(manual = true) }, onVer = { verPendientes = true })
+            }
         },
         bottomBar = {
             if (!tecladoVisible) {
@@ -247,5 +279,22 @@ fun PantallaPrincipal(
                 ) { BannerInfo(aviso) }
             }
         }
+    }
+
+    if (verPendientes) {
+        DialogoPendientes(repo, enviando, onEnviar = { enviarPendientes(manual = true) }, onCerrar = { verPendientes = false })
+    }
+    if (confirmarSalida) {
+        DialogoSalirConPendientes(
+            repo = repo,
+            enviando = enviando,
+            onEnviar = { enviarPendientes(manual = true) },
+            onSalirYBorrar = {
+                confirmarSalida = false
+                RepositorioSigep.borrarCola(contexto.applicationContext, miId)
+                onCerrarSesion()
+            },
+            onCancelar = { confirmarSalida = false }
+        )
     }
 }

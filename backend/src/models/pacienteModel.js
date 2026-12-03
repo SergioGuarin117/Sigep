@@ -42,11 +42,15 @@ function valorSql(campo, valor) {
   return campo === "datos_ocr" && valor !== null ? JSON.stringify(valor) : valor;
 }
 
-async function crear(datos, usuarioId, cliente = pool) {
+async function crear(datos, usuarioId, cliente = pool, clave = null) {
   const columnas = COLUMNAS_ESCRIBIBLES.filter((c) => c in datos);
   const valores = columnas.map((c) => valorSql(c, datos[c]));
   columnas.push("registrado_por");
   valores.push(usuarioId);
+  if (clave) {
+    columnas.push("clave_cliente");
+    valores.push(clave);
+  }
 
   const marcadores = columnas.map((_, i) => `$${i + 1}`);
   const resultado = await cliente.query(
@@ -57,11 +61,11 @@ async function crear(datos, usuarioId, cliente = pool) {
 }
 
 // Registra el paciente y su historia clinica inicial en una sola transaccion.
-async function crearCompleto(datos, usuarioId, historia) {
+async function crearCompleto(datos, usuarioId, historia, clave = null) {
   const cliente = await pool.connect();
   try {
     await cliente.query("BEGIN");
-    const id = await crear(datos, usuarioId, cliente);
+    const id = await crear(datos, usuarioId, cliente, clave);
     await historiaModel.agregarVarios(id, historia, cliente);
     await cliente.query("COMMIT");
     return id;
@@ -71,6 +75,15 @@ async function crearCompleto(datos, usuarioId, historia) {
   } finally {
     cliente.release();
   }
+}
+
+// Id del paciente que este usuario ya registro con esa clave de envio (o null).
+async function idPorClave(usuarioId, clave) {
+  const r = await pool.query(
+    "SELECT id FROM pacientes WHERE registrado_por = $1 AND clave_cliente = $2",
+    [usuarioId, clave]
+  );
+  return r.rows.length ? r.rows[0].id : null;
 }
 
 async function listar({ albergue_id, grupo_familiar_id, cerrado, nivel, texto, limite, desplazamiento }) {
@@ -133,4 +146,4 @@ async function actualizar(id, cambios) {
   return resultado.rows[0] ? buscarPorId(id) : null;
 }
 
-module.exports = { crear, crearCompleto, listar, buscarPorId, existe, actualizar };
+module.exports = { idPorClave, crear, crearCompleto, listar, buscarPorId, existe, actualizar };

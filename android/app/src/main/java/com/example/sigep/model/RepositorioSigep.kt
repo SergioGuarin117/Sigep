@@ -12,14 +12,20 @@ import java.util.TimeZone
  * Guarda los datos de la operación en el dispositivo (SharedPreferences + JSON).
  * Las listas son "state lists" de Compose: cualquier cambio redibuja la pantalla.
  */
-class RepositorioSigep(contexto: Context) {
+class RepositorioSigep(contexto: Context, usuarioId: Long = 0L) {
 
     private val prefs = contexto.getSharedPreferences("sigep_datos", Context.MODE_PRIVATE)
+    // La cola de envios pendientes va aparte y por usuario: cerrar la sesion por expiracion NO la borra.
+    private val prefsCola = contexto.getSharedPreferences(ARCHIVO_COLA, Context.MODE_PRIVATE)
+    private val claveCola = "cola_$usuarioId"
     private val gson = Gson()
 
     val pacientes = mutableStateListOf<Paciente>()
     val alertas = mutableStateListOf<Alerta>()
     val equipos = mutableStateListOf<Equipo>()
+
+    /** Registros y evaluaciones hechos sin conexion que aun no llegaron al servidor (ver ColaPendientes). */
+    val pendientes = mutableStateListOf<Pendiente>()
 
     init {
         AlberguesCache.lista.clear()
@@ -29,6 +35,8 @@ class RepositorioSigep(contexto: Context) {
         // Las alertas de ejemplo guardadas por versiones anteriores ya no se usan: ahora vienen de la API.
         if (prefs.contains("alertas")) prefs.edit().remove("alertas").apply()
         equipos.addAll(leer("equipos", object : TypeToken<List<Equipo>>() {}))
+        pendientes.addAll(leerCola())
+        reconstruirLocales()
 
         if (!prefs.contains("equipos")) {
             equipos.addAll(equiposIniciales())
@@ -37,6 +45,14 @@ class RepositorioSigep(contexto: Context) {
     }
 
     companion object {
+        private const val ARCHIVO_COLA = "sigep_cola"
+
+        /** Borra la cola de envios pendientes de ese usuario (solo cuando el decide cerrar sesion sin enviarlos). */
+        fun borrarCola(contexto: Context?, usuarioId: Long) {
+            contexto?.getSharedPreferences(ARCHIVO_COLA, Context.MODE_PRIVATE)
+                ?.edit()?.remove("cola_$usuarioId")?.apply()
+        }
+
         /** Quita del dispositivo los datos de pacientes (se usa al cerrar sesión). */
         fun borrarDatosPersonales(contexto: Context?) {
             contexto?.getSharedPreferences("sigep_datos", Context.MODE_PRIVATE)
@@ -57,8 +73,10 @@ class RepositorioSigep(contexto: Context) {
     /** Reemplaza la lista por la del servidor (que incluye el resumen de triage de cada paciente). */
     fun reemplazarPacientes(remotos: List<PacienteDto>) {
         val previos = pacientes.associateBy { it.id }
+        val locales = pacientes.filter { esIdLocal(it.id) } // aun no estan en el servidor: no se pierden
         val nuevos = remotos.map { aPaciente(it, previos[it.id]) }
         pacientes.clear()
+        pacientes.addAll(locales)
         pacientes.addAll(nuevos)
         guardarPacientes()
     }
@@ -109,7 +127,7 @@ class RepositorioSigep(contexto: Context) {
             p.copy(
                 gestante = gestante ?: p.gestante,
                 condicionesPrevias = previas ?: p.condicionesPrevias,
-                triage = if (sugerido == null) p.triage else ResumenTriage(
+                triage = if (sugerido == null || !esLaMasReciente(p, e)) p.triage else ResumenTriage(
                     evaluacionId = e.id,
                     sugerido = sugerido,
                     confirmado = Triage.desdeValor(e.decision?.nivel_final),
@@ -120,6 +138,17 @@ class RepositorioSigep(contexto: Context) {
                 )
             )
         }
+
+    /** Una evaluacion enviada con retraso (sin conexion) no debe tapar a otra mas reciente que ya esta guardada. */
+    private fun esLaMasReciente(p: Paciente, e: EvaluacionDto): Boolean {
+        val actual = p.triage ?: return true
+        if (actual.evaluacionId == e.id) return true
+        return (milisDesdeIso(e.evaluado_en) ?: System.currentTimeMillis()) >= actual.evaluadoEn
+    }
+
+    /** Actualiza gestante / condiciones previas de un paciente (por ejemplo, el de una evaluacion en cola). */
+    fun fijarDatosClinicos(id: Long, gestante: Boolean, previas: String) =
+        actualizarPaciente(id) { it.copy(gestante = gestante, condicionesPrevias = previas) }
 
     fun pacientePorId(id: Long): Paciente? = pacientes.firstOrNull { it.id == id }
 
@@ -146,6 +175,66 @@ class RepositorioSigep(contexto: Context) {
         guardarAlertas()
     }
 
+    // ---------- Cola de envios pendientes (sin conexion) ----------
+
+    private fun pacienteLocal(p: Pendiente): Paciente {
+        val r = p.registro!!
+        return Paciente(
+            id = idLocal(p.clave),
+            numero = 0,
+            nombre = r.nombres,
+            apellido = r.apellidos,
+            tipoSangre = r.tipoSangre ?: "Desconocido",
+            centro = r.centro,
+            observaciones = r.observaciones.orEmpty(),
+            creadoEn = p.creadoEn,
+            sinEnviar = true
+        )
+    }
+
+    /** Los pacientes registrados sin conexion se muestran en las listas con un id negativo hasta que se envien. */
+    private fun reconstruirLocales() {
+        pacientes.removeAll { esIdLocal(it.id) }
+        val previos = pendientes.filter { it.tipo == TipoPendiente.REGISTRO && it.registro != null }
+        pacientes.addAll(0, previos.sortedByDescending { it.creadoEn }.map { pacienteLocal(it) })
+    }
+
+    /** Guarda un envio para cuando haya conexion. Si es un registro, el paciente aparece ya en las listas. */
+    fun encolar(p: Pendiente) {
+        pendientes.add(p)
+        guardarCola()
+        if (p.tipo == TipoPendiente.REGISTRO && p.registro != null) {
+            pacientes.removeAll { it.id == idLocal(p.clave) }
+            pacientes.add(0, pacienteLocal(p))
+        }
+    }
+
+    fun reemplazarCola(nueva: List<Pendiente>) {
+        pendientes.clear()
+        pendientes.addAll(nueva)
+        guardarCola()
+        reconstruirLocales()
+    }
+
+    fun descartarPendiente(clave: String) = reemplazarCola(descartar(pendientes.toList(), clave))
+
+    /** El servidor ya tiene el registro: el paciente local se cambia por el real. */
+    fun completarRegistro(clave: String, dto: PacienteDto): Paciente {
+        pacientes.removeAll { it.id == idLocal(clave) }
+        return agregarDesdeServidor(dto)
+    }
+
+    private fun leerCola(): List<Pendiente> {
+        val json = prefsCola.getString(claveCola, null) ?: return emptyList()
+        return try {
+            gson.fromJson<List<Pendiente>>(json, object : TypeToken<List<Pendiente>>() {}.type) ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun guardarCola() = prefsCola.edit().putString(claveCola, gson.toJson(pendientes.toList())).apply()
+
     // ---------- Equipos ----------
 
     fun actualizarEquipo(codigo: String, estado: EstadoEquipo, albergue: String) {
@@ -167,8 +256,9 @@ class RepositorioSigep(contexto: Context) {
         }
     }
 
+    // Los pacientes sin enviar viven en la cola, no en esta lista persistida.
     private fun guardarPacientes() =
-        prefs.edit().putString("pacientes_v2", gson.toJson(pacientes.toList())).apply()
+        prefs.edit().putString("pacientes_v2", gson.toJson(pacientes.filter { !esIdLocal(it.id) })).apply()
 
     private fun guardarAlertas() =
         prefs.edit().putString("alertas_api", gson.toJson(alertas.toList())).apply()

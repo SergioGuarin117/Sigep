@@ -3,6 +3,7 @@ package com.example.sigep.model
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -93,7 +94,9 @@ data class EvaluacionNueva(
     val sindrome: String? = null,
     val estado_clinico: String? = null,
     val requiere_traslado: Boolean? = null,
-    val notas: String? = null
+    val notas: String? = null,
+    /** Hora real de los signos (ISO 8601, UTC) cuando la evaluacion se tomo sin conexion y se envia despues. */
+    val evaluado_en: String? = null
 )
 
 data class ConfirmarTriage(val nivel_final: String)
@@ -113,7 +116,8 @@ interface TriageApi {
     @POST("api/pacientes/{id}/triage")
     suspend fun evaluar(
         @Path("id") pacienteId: Long,
-        @Body evaluacion: EvaluacionNueva
+        @Body evaluacion: EvaluacionNueva,
+        @Header("Idempotency-Key") clave: String? = null
     ): Response<EvaluacionRespuesta>
 
     @GET("api/pacientes/{id}/triage")

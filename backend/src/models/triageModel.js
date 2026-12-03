@@ -23,7 +23,7 @@ const CAMPOS_ESCRIBIBLES = [
 
 // datos: campos clinicos validados; sugerencia: resultado de evaluarTriage.
 // ia: resultado de iaTriage.predecirTriage (se guarda dentro de explicacion_ia, sin cambiar la tabla).
-async function crear({ pacienteId, albergueId, usuarioId, datos, sugerencia, ia = null }) {
+async function crear({ pacienteId, albergueId, usuarioId, datos, sugerencia, ia = null, clave = null, evaluadoEn = null }) {
   const columnas = CAMPOS_ESCRIBIBLES.filter((c) => c in datos && datos[c] !== null && datos[c] !== undefined);
   const valores = columnas.map((c) => datos[c]);
 
@@ -44,6 +44,9 @@ async function crear({ pacienteId, albergueId, usuarioId, datos, sugerencia, ia 
     sugerencia.version
   );
 
+  if (clave) { columnas.push("clave_cliente"); valores.push(clave); }
+  if (evaluadoEn) { columnas.push("evaluado_en"); valores.push(evaluadoEn); }
+
   const marcadores = valores.map((_, i) => `$${i + 1}`);
   const resultado = await pool.query(
     `INSERT INTO evaluaciones_triage (${columnas.join(", ")})
@@ -51,6 +54,15 @@ async function crear({ pacienteId, albergueId, usuarioId, datos, sugerencia, ia 
     valores
   );
   return buscarPorId(resultado.rows[0].id);
+}
+
+// Evaluacion que este usuario ya envio con esa clave (o null).
+async function buscarPorClave(usuarioId, clave) {
+  const r = await pool.query(
+    `SELECT ${COLUMNAS} FROM evaluaciones_triage e ${UNIONES} WHERE e.evaluado_por = $1 AND e.clave_cliente = $2`,
+    [usuarioId, clave]
+  );
+  return r.rows[0] || null;
 }
 
 async function buscarPorId(id) {
@@ -118,4 +130,4 @@ async function confirmar(id, nivelFinal, usuarioId) {
   return resultado.rows.length > 0;
 }
 
-module.exports = { crear, buscarPorId, listarPorPaciente, listarPendientes, confirmar };
+module.exports = { buscarPorClave, crear, buscarPorId, listarPorPaciente, listarPendientes, confirmar };

@@ -26,10 +26,36 @@ const ESQUEMA_EVALUACION = {
   notas: { tipo: "texto", max: 2000 },
 };
 
+// Una evaluacion hecha sin conexion llega despues: conserva la hora en que se tomaron los signos.
+const DIAS_MAXIMOS_ATRASO = 30;
+// Un reloj del telefono adelantado no debe hacer perder datos clinicos: hasta 24 h al futuro se recorta a "ahora".
+const TOLERANCIA_RELOJ_MS = 24 * 3600 * 1000;
+
+function leerEvaluadoEn(valor, ahora = Date.now()) {
+  if (typeof valor !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(valor)) {
+    return { error: "evaluado_en debe ser una fecha y hora ISO 8601" };
+  }
+  const ms = Date.parse(valor);
+  if (Number.isNaN(ms)) return { error: "evaluado_en no es una fecha válida" };
+  if (ms > ahora + TOLERANCIA_RELOJ_MS) return { error: "evaluado_en no puede estar en el futuro" };
+  if (ms > ahora) return { valor: new Date(ahora).toISOString() };
+  if (ms < ahora - DIAS_MAXIMOS_ATRASO * 86400000) {
+    return { error: `evaluado_en no puede tener más de ${DIAS_MAXIMOS_ATRASO} días de antigüedad` };
+  }
+  return { valor: new Date(ms).toISOString() };
+}
+
 function validarEvaluacion(req, res, next) {
   const cuerpo = req.body || {};
-  // sintomas es una lista de textos cortos: se valida aparte del resto de campos.
-  const { sintomas, ...resto } = cuerpo;
+  // sintomas es una lista de textos cortos; evaluado_en una fecha: se validan aparte del resto de campos.
+  const { sintomas, evaluado_en: evaluadoEn, ...resto } = cuerpo;
+  if (evaluadoEn !== undefined && evaluadoEn !== null) {
+    const f = leerEvaluadoEn(evaluadoEn);
+    if (f.error) return res.status(400).json({ error: f.error });
+    req.evaluadoEn = f.valor;
+  } else {
+    req.evaluadoEn = null;
+  }
   const { datos, error } = validarCampos(resto, ESQUEMA_EVALUACION);
   if (error) return res.status(400).json({ error });
 
@@ -85,4 +111,4 @@ function validarFiltrosPendientes(req, res, next) {
   next();
 }
 
-module.exports = { validarEvaluacion, validarConfirmacion, validarFiltrosPendientes };
+module.exports = { leerEvaluadoEn, validarEvaluacion, validarConfirmacion, validarFiltrosPendientes };
