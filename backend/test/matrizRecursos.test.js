@@ -136,3 +136,12 @@ test("filtrarDistancias conserva solo pares de centros involucrados", () => {
   ];
   assert.deepStrictEqual(m.filtrarDistancias(filas, nec, exc), [{ origen: { tipo: "ips", id: 2 }, destino: { tipo: "ips", id: 1 }, metros: 3500 }]);
 });
+
+test("la matriz entrega las coordenadas (o null) para dibujar el mapa", () => {
+  const r = m.construirMatriz({
+    ips: [{ ...hospital, latitud: 4.61, longitud: -74.08 }, { id: 9, nombre: "Sin coordenadas" }],
+    albergues: [{ id: 1, nombre: "A", latitud: 4.62, longitud: -74.07 }, { id: 2, nombre: "B" }],
+  });
+  assert.deepStrictEqual([r.ips[0].latitud, r.ips[0].longitud, r.ips[1].latitud], [4.61, -74.08, null]);
+  assert.deepStrictEqual([r.albergues[0].latitud, r.albergues[1].longitud], [4.62, null]);
+});

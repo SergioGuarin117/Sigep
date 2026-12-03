@@ -34,11 +34,13 @@ import java.util.Calendar
 @Composable
 fun ContenidoInicio(
     repo: RepositorioSigep,
+    rol: Rol,
     nombreUsuario: String,
     visibles: List<Pestana>,
     onIrA: (Pestana) -> Unit,
     onRegistrar: () -> Unit,
-    onAbrirPaciente: (Long) -> Unit
+    onAbrirPaciente: (Long) -> Unit,
+    onAbrirMatriz: () -> Unit
 ) {
     val veCasos = Pestana.CASOS in visibles
     val veEquipos = Pestana.EQUIPOS in visibles
@@ -106,6 +108,9 @@ fun ContenidoInicio(
                     onClick = { onIrA(Pestana.EQUIPOS) }
                 )
             }
+
+            // Coordinador, médico y director de IPS ven los indicadores de la red (demanda vs. capacidad).
+            if (puedeVerMatriz(rol)) IndicadoresRed(onAbrirMatriz = onAbrirMatriz)
 
             TituloSeccion("Atención prioritaria", "Ver todo") { onIrA(Pestana.ALERTAS) }
 
