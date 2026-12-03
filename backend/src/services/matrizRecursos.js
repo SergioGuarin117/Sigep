@@ -90,6 +90,8 @@ function construirMatriz({ ips = [], albergues = [] }) {
       ips_id: i.id,
       ips: i.nombre,
       nivel_atencion: i.nivel_atencion ?? null,
+      latitud: i.latitud ?? null,
+      longitud: i.longitud ?? null,
       estado,
       camas,
       inventario: { estado: inv.estado, items_bajo_minimo: inv.bajos },
@@ -127,6 +129,8 @@ function construirMatriz({ ips = [], albergues = [] }) {
   const filasAlbergues = albergues.map((g) => ({
     albergue_id: g.id,
     albergue: g.nombre,
+    latitud: g.latitud ?? null,
+    longitud: g.longitud ?? null,
     personas_alojadas: g.personas_alojadas ?? 0,
     ips_asignada: g.ips_id ? { id: g.ips_id, nombre: (ips.find((i) => i.id === g.ips_id) || {}).nombre ?? null, distancia_m: g.distancia_m ?? null } : null,
     demanda: { ...demandaVacia(), ...(g.demanda || {}) },

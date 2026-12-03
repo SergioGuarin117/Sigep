@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS public.usuarios (
     rol VARCHAR(30) NOT NULL DEFAULT 'brigadista'
         CHECK (rol IN ('brigadista', 'medico_triage', 'admin_albergue',
                        'director_ips', 'coordinador_municipal')),
-    -- Asignacion segun el rol (se agregan las FK en 05 y 06).
+    -- Asignacion segun el rol .
     albergue_id BIGINT,
     ips_id BIGINT,
     activo BOOLEAN NOT NULL DEFAULT TRUE,

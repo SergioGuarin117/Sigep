@@ -16,12 +16,15 @@ const CANDADO = 727002;
 /** Une los datos de la BD en la forma que entienden los servicios puros. */
 async function reunirDatos(horas = env.RECURSOS_HORAS_DEMANDA) {
   const lista = await ipsModel.listar({ activo: true });
-  const [capacidad, albergues, demandaFilas, alertasFilas] = await Promise.all([
+  const [capacidad, albergues, demandaFilas, alertasFilas, coordenadas] = await Promise.all([
     ipsModel.capacidadDe(lista.map((i) => i.id)),
     recursosModel.alberguesConIps(),
     recursosModel.demandaPorAlbergue(horas),
     recursosModel.alertasActivasPorAlbergue(),
+    recursosModel.coordenadasIps(),
   ]);
+  const coordenadasIps = new Map(coordenadas.map((c) => [Number(c.id), c]));
+  const numero = (v) => (v == null ? null : Number(v));
 
   const demandaAlbergue = new Map();
   for (const f of demandaFilas) {
@@ -44,6 +47,8 @@ async function reunirDatos(horas = env.RECURSOS_HORAS_DEMANDA) {
     personas_alojadas: a.personas_alojadas,
     ips_id: a.ips_id == null ? null : Number(a.ips_id),
     distancia_m: a.distancia_m,
+    latitud: numero(a.latitud),
+    longitud: numero(a.longitud),
     demanda: demandaAlbergue.get(Number(a.id)) || { general: 0, uci: 0, urgencias: 0 },
     alertas: alertas.get(Number(a.id)) || { critica: 0, alta: 0, moderada: 0 },
   }));
@@ -62,6 +67,8 @@ async function reunirDatos(horas = env.RECURSOS_HORAS_DEMANDA) {
       id: Number(i.id),
       nombre: i.nombre,
       nivel_atencion: i.nivel_atencion,
+      latitud: numero((coordenadasIps.get(Number(i.id)) || {}).latitud),
+      longitud: numero((coordenadasIps.get(Number(i.id)) || {}).longitud),
       camas: c.camas.map((x) => ({ tipo: x.tipo, total: Number(x.total), ocupadas: Number(x.ocupadas) })),
       inventario: c.inventario.map((x) => ({
         categoria: x.categoria, nombre: x.nombre, unidad: x.unidad, cantidad: Number(x.cantidad), stock_minimo: Number(x.stock_minimo),

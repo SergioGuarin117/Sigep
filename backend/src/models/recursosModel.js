@@ -24,6 +24,7 @@ async function demandaPorAlbergue(horas) {
 async function alberguesConIps() {
   const r = await pool.query(
     `SELECT a.id, a.nombre,
+            ST_Y(a.ubicacion::geometry) AS latitud, ST_X(a.ubicacion::geometry) AS longitud,
             (SELECT COUNT(*)::int FROM pacientes p WHERE p.albergue_id = a.id AND NOT p.cerrado) AS personas_alojadas,
             n.ips_id, n.distancia_m
      FROM albergues a
@@ -36,6 +37,15 @@ async function alberguesConIps() {
      ) n ON TRUE
      WHERE a.activo
      ORDER BY a.nombre`
+  );
+  return r.rows;
+}
+
+// Coordenadas de las IPS activas (para dibujar el mapa en la app).
+async function coordenadasIps() {
+  const r = await pool.query(
+    `SELECT id, ST_Y(ubicacion::geometry) AS latitud, ST_X(ubicacion::geometry) AS longitud
+     FROM ips WHERE activo`
   );
   return r.rows;
 }
@@ -147,6 +157,6 @@ async function decidir(id, previos, nuevo, usuarioId) {
 }
 
 module.exports = {
-  demandaPorAlbergue, alberguesConIps, alertasActivasPorAlbergue, distancias,
+  demandaPorAlbergue, alberguesConIps, coordenadasIps, alertasActivasPorAlbergue, distancias,
   listar, buscarPorId, aprobadas, reemplazarSugeridas, decidir,
 };

@@ -251,7 +251,7 @@ La **matriz** cruza lo que necesitan los albergues con lo que tiene la red asist
 
 | Método y ruta | Quién | Qué hace |
 |---|---|---|
-| `GET /api/matriz` | `coordinador_municipal`, `medico_triage`, `director_ips` | `resumen`, `recursos` (filas municipales: camas por tipo y personal), `ips` (celdas de camas, inventario y personal con su estado) y `albergues` (demanda, IPS asignada y distancia, alertas, personal requerido) |
+| `GET /api/matriz` | `coordinador_municipal`, `medico_triage`, `director_ips` | `resumen`, `recursos` (filas municipales: camas por tipo y personal), `ips` (celdas de camas, inventario y personal con su estado) y `albergues` (demanda, IPS asignada y distancia, alertas, personal requerido). IPS y albergues traen `latitud` y `longitud` (o `null`) para dibujar el mapa en la app |
 | `GET /api/recomendaciones` | mismos roles (el director solo ve las de su IPS) | Lista (`sugerida` primero). Filtros `estado`, `limite`, `desplazamiento`. Incluye `sugeridas` |
 | `POST /api/recomendaciones/generar` | `coordinador_municipal` | Calcula necesidades y excedentes, pide el reparto a la IA y **reemplaza** las `sugeridas`. `200` con `generadas`, `reemplazadas`, `ya_aprobadas`, `sin_cubrir`; `503` si la IA no responde (no se pierde nada); `409` si ya hay una en curso |
 | `PATCH /api/recomendaciones/:id/estado` | `coordinador_municipal` | `{estado}`: `aprobada` (desde `sugerida`), `rechazada` (desde `sugerida` o `aprobada`), `ejecutada` (desde `aprobada`). Otra transición: `409`. Guarda quién y cuándo |

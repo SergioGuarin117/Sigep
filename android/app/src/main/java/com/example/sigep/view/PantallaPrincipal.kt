@@ -1,5 +1,6 @@
 package com.example.sigep.view
 
+import androidx.compose.ui.unit.dp
 import com.example.sigep.model.*
 import com.example.sigep.controller.*
 import androidx.activity.compose.BackHandler
@@ -59,6 +60,8 @@ fun PantallaPrincipal(
     var ruta by remember { mutableStateOf<RutaCasos>(RutaCasos.Lista) }
     // Roles con la barra llena (5 pestañas) abren la Red desde Inicio, como una sub-pantalla.
     var redAbierta by rememberSaveable { mutableStateOf(false) }
+    // La matriz de recursos (demanda vs. capacidad) tambien se abre desde Inicio.
+    var matrizAbierta by rememberSaveable { mutableStateOf(false) }
     var vistaCasos by rememberSaveable { mutableIntStateOf(0) }
     var mensaje by remember { mutableStateOf<String?>(null) }
 
@@ -123,8 +126,10 @@ fun PantallaPrincipal(
     BackHandler(enabled = pestana == Pestana.CASOS && ruta !is RutaCasos.Lista) { volverCasos() }
 
     val enSubPantalla = (pestana == Pestana.CASOS && ruta !is RutaCasos.Lista) ||
-        (pestana == Pestana.INICIO && redAbierta)
-    val titulo = if (pestana == Pestana.INICIO && redAbierta) {
+        (pestana == Pestana.INICIO && (redAbierta || matrizAbierta))
+    val titulo = if (pestana == Pestana.INICIO && matrizAbierta) {
+        "Matriz de recursos"
+    } else if (pestana == Pestana.INICIO && redAbierta) {
         "Red asistencial"
     } else if (pestana == Pestana.CASOS) {
         when (ruta) {
@@ -148,7 +153,12 @@ fun PantallaPrincipal(
                 titulo = titulo,
                 alertasActivas = alertasActivas,
                 rolEtiqueta = rol.etiqueta,
-                onAtras = if (enSubPantalla) ({ if (redAbierta && pestana == Pestana.INICIO) redAbierta = false else volverCasos() }) else null,
+                onAtras = if (enSubPantalla) ({
+                    if (pestana == Pestana.INICIO && (redAbierta || matrizAbierta)) {
+                        redAbierta = false
+                        matrizAbierta = false
+                    } else volverCasos()
+                }) else null,
                 onCampana = { pestana = Pestana.ALERTAS },
                 onCerrarSesion = onCerrarSesion
             )
@@ -162,6 +172,7 @@ fun PantallaPrincipal(
                             onClick = {
                                 if (pestana == p && p == Pestana.CASOS) ruta = RutaCasos.Lista
                                 redAbierta = false
+                                matrizAbierta = false
                                 pestana = p
                             },
                             icon = { Icon(p.icono, contentDescription = p.etiqueta) },
@@ -181,10 +192,13 @@ fun PantallaPrincipal(
     ) { espacio ->
         Box(Modifier.padding(espacio).fillMaxSize()) {
             when (pestana) {
-                Pestana.INICIO -> if (redAbierta) {
+                Pestana.INICIO -> if (matrizAbierta) {
+                    ContenidoMatriz(rol, onSalir = { matrizAbierta = false }, onMensaje = { mensaje = it })
+                } else if (redAbierta) {
                     ContenidoRed(rol, albergueId, ipsId, onSalir = { redAbierta = false })
                 } else ContenidoInicio(
                     repo = repo,
+                    rol = rol,
                     nombreUsuario = nombreUsuario,
                     visibles = visibles,
                     onIrA = { destino ->
@@ -196,7 +210,8 @@ fun PantallaPrincipal(
                         }
                     },
                     onRegistrar = { irARegistro() },
-                    onAbrirPaciente = { abrirPaciente(it) }
+                    onAbrirPaciente = { abrirPaciente(it) },
+                    onAbrirMatriz = { matrizAbierta = true }
                 )
 
                 Pestana.ALERTAS -> ContenidoAlertas(repo, rol, albergueId, onMensaje = { mensaje = it })
@@ -220,6 +235,16 @@ fun PantallaPrincipal(
                 Pestana.REPORTES -> ContenidoReportes(repo)
 
                 Pestana.USUARIOS -> ContenidoUsuarios(miId)
+            }
+
+            // Aviso global (Alertas, Matriz, Inicio...). Casos pinta el suyo dentro de su pantalla.
+            val aviso = mensaje
+            if (aviso != null && pestana != Pestana.CASOS) {
+                Box(
+                    Modifier
+                        .align(androidx.compose.ui.Alignment.BottomCenter)
+                        .padding(12.dp)
+                ) { BannerInfo(aviso) }
             }
         }
     }
