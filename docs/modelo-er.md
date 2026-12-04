@@ -13,6 +13,7 @@ base de datos en Docker). Textos y nombres en espanol, igual que la app.
 | `06-hospitales.sql` | IPS, camas, inventario, personal, equipos de campo |
 | `07-vigilancia-recursos.sql` | alertas epidemiologicas, recomendaciones de recursos, auditoria |
 | `08-indices-vistas.sql` | indices (GiST espaciales) y vistas analiticas |
+| `09-sincronizacion.sql` | `clave_cliente` (UUID) en `pacientes` y `evaluaciones_triage` para reintentos sin duplicados; idempotente, se puede aplicar a una base existente |
 | `90-datos-ejemplo.sql` | datos de ejemplo para desarrollo (borrar en produccion) |
 
 ```mermaid

@@ -4,12 +4,25 @@ const pacienteModel = require("../models/pacienteModel");
 const { evaluarTriage } = require("../services/triageReglas");
 const { predecirTriage, estadoServicio } = require("../services/iaTriage");
 const { presentarEvaluacion, presentarPendiente } = require("../views/triageView");
+const { esChoqueDeClave } = require("../middlewares/idempotencia");
+
+function responderRepetida(res, evaluacion, pacienteId) {
+  if (Number(evaluacion.paciente_id) !== Number(pacienteId)) {
+    return res.status(409).json({ error: "Esa clave de envío ya se usó con otro paciente" });
+  }
+  return res.status(200).json({ mensaje: "Evaluación ya registrada", repetida: true, evaluacion: presentarEvaluacion(evaluacion) });
+}
 
 // Crea una evaluacion nueva para el paciente y calcula la sugerencia con las reglas.
 async function evaluar(req, res) {
   try {
     const paciente = await pacienteModel.buscarPorId(req.params.id);
     if (!paciente) return res.status(404).json({ error: "Paciente no encontrado" });
+    // Reenvio de la app (sin conexion): si esta evaluacion ya se guardo, se devuelve tal cual.
+    if (req.claveCliente) {
+      const previa = await triageModel.buscarPorClave(req.usuario.id, req.claveCliente);
+      if (previa) return responderRepetida(res, previa, paciente.id);
+    }
     if (paciente.cerrado) {
       return res.status(409).json({ error: "El caso está cerrado: reábrelo para evaluar al paciente" });
     }
@@ -30,12 +43,18 @@ async function evaluar(req, res) {
       datos: req.datos,
       sugerencia,
       ia,
+      clave: req.claveCliente,
+      evaluadoEn: req.evaluadoEn,
     });
     res.status(201).json({
       mensaje: "Evaluación registrada. Un médico debe confirmar el nivel.",
       evaluacion: presentarEvaluacion(evaluacion),
     });
   } catch (error) {
+    if (req.claveCliente && esChoqueDeClave(error, "ux_evaluaciones_clave_cliente")) {
+      const previa = await triageModel.buscarPorClave(req.usuario.id, req.claveCliente);
+      if (previa) return responderRepetida(res, previa, Number(req.params.id));
+    }
     console.error("Error al evaluar triage:", error);
     res.status(500).json({ error: "No se pudo registrar la evaluación" });
   }

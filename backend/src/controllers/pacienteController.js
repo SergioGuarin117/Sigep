@@ -4,6 +4,7 @@ const historiaModel = require("../models/historiaModel");
 const { presentarPaciente } = require("../views/censoView");
 const { responderErrorBD } = require("./erroresBD");
 const { ROLES } = require("../constants/roles");
+const { esChoqueDeClave } = require("../middlewares/idempotencia");
 
 const MENSAJES_BD = {
   unica: "Ya existe un paciente con ese documento",
@@ -40,16 +41,30 @@ async function obtener(req, res) {
   }
 }
 
+async function responderPaciente(res, id, estado, mensaje, repetido) {
+  const paciente = await pacienteModel.buscarPorId(id);
+  const historia = await historiaModel.obtener(id);
+  res.status(estado).json({
+    mensaje,
+    ...(repetido ? { repetido: true } : {}),
+    paciente: { ...presentarPaciente(paciente), historia_clinica: historia },
+  });
+}
+
+// Con Idempotency-Key, repetir el envio (la app reintenta tras perder la respuesta) devuelve el paciente ya creado.
 async function crear(req, res) {
   try {
-    const id = await pacienteModel.crearCompleto(req.datos, req.usuario.id, req.historia);
-    const paciente = await pacienteModel.buscarPorId(id);
-    const historia = await historiaModel.obtener(id);
-    res.status(201).json({
-      mensaje: "Paciente registrado",
-      paciente: { ...presentarPaciente(paciente), historia_clinica: historia },
-    });
+    if (req.claveCliente) {
+      const previo = await pacienteModel.idPorClave(req.usuario.id, req.claveCliente);
+      if (previo) return await responderPaciente(res, previo, 200, "Paciente ya registrado", true);
+    }
+    const id = await pacienteModel.crearCompleto(req.datos, req.usuario.id, req.historia, req.claveCliente);
+    await responderPaciente(res, id, 201, "Paciente registrado", false);
   } catch (error) {
+    if (req.claveCliente && esChoqueDeClave(error, "ux_pacientes_clave_cliente")) {
+      const previo = await pacienteModel.idPorClave(req.usuario.id, req.claveCliente);
+      if (previo) return responderPaciente(res, previo, 200, "Paciente ya registrado", true);
+    }
     if (responderErrorBD(error, res, MENSAJES_BD)) return;
     console.error("Error al crear paciente:", error);
     res.status(500).json({ error: "No se pudo registrar el paciente" });

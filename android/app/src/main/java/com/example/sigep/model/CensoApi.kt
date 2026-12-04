@@ -3,6 +3,7 @@ package com.example.sigep.model
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -94,8 +95,12 @@ interface PacientesApi {
         @Query("desplazamiento") desplazamiento: Int = 0
     ): Response<ListaPacientesRespuesta>
 
+    /** `clave` (UUID) permite reintentar sin duplicar: el servidor devuelve el paciente ya creado. */
     @POST("api/pacientes")
-    suspend fun crear(@Body paciente: PacienteNuevo): Response<PacienteRespuesta>
+    suspend fun crear(
+        @Body paciente: PacienteNuevo,
+        @Header("Idempotency-Key") clave: String? = null
+    ): Response<PacienteRespuesta>
 
     @PATCH("api/pacientes/{id}")
     suspend fun actualizar(

@@ -136,6 +136,12 @@ Campos: `nombres` y `apellidos` (obligatorios), `tipo_documento` + `numero_docum
 `datos_ocr` (objeto JSON con el texto extraído y su confianza). La respuesta agrega `codigo` (`P-001`),
 `nombre_completo` y `edad`. Errores: `400`, `403`, `404`, `409` (documento repetido).
 
+**Reintentos seguros (`Idempotency-Key`).** `POST /api/pacientes` y `POST /api/pacientes/:id/triage` aceptan la cabecera opcional
+`Idempotency-Key: <UUID>`. La app la usa para enviar lo que guardó sin conexión: si la respuesta se pierde y reintenta, el
+servidor reconoce la clave y devuelve lo ya creado con `200` (y `repetido: true` / `repetida: true`) en vez de duplicarlo.
+La clave vale por usuario. Una clave que no es UUID da `400`; la misma clave en otro paciente da `409`. Sin la cabecera todo
+funciona como antes. Ver [docs/offline.md](offline.md).
+
 ### Historia clínica
 
 Al crear un paciente se pueden enviar las listas `morbilidades`, `medicamentos` y `vacunas` (máximo 30 cada una);
@@ -156,7 +162,7 @@ El triage usa la escala **verde, amarillo, rojo y negro**. El sistema **sugiere*
 
 | Método y ruta | Quién | Qué hace |
 |---|---|---|
-| `POST /api/pacientes/:id/triage` | brigadista, médico, admin. de albergue, coordinador | Registra una evaluación y calcula la sugerencia. `409` si el caso está cerrado |
+| `POST /api/pacientes/:id/triage` | brigadista, médico, admin. de albergue, coordinador | Registra una evaluación y calcula la sugerencia. `409` si el caso está cerrado. Acepta `evaluado_en` (ISO 8601): la hora real de los signos si se tomaron sin conexión (máximo 30 días atrás; hasta 24 h al futuro se recorta a «ahora») |
 | `GET /api/pacientes/:id/triage` | mismos | Historial de evaluaciones, la más reciente primero |
 | `GET /api/triage/pendientes` | médico, admin. de albergue, coordinador | Cola de evaluaciones sin confirmar (la última de cada paciente con caso abierto). Filtro `albergue_id`. Orden: rojo, negro, amarillo, verde |
 | `PATCH /api/triage/:id/confirmar` | solo `medico_triage` | Fija `nivel_final`. Una sola vez por evaluación: para corregir se registra una evaluación nueva (`409` si ya estaba confirmada) |

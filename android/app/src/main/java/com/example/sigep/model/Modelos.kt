@@ -118,10 +118,12 @@ data class Paciente(
     val cerrado: Boolean = false,
     val gestante: Boolean = false,
     val condicionesPrevias: String = "",
-    val triage: ResumenTriage? = null
+    val triage: ResumenTriage? = null,
+    /** Registrado sin conexion: solo existe en este telefono hasta que se envie (su id es negativo). */
+    val sinEnviar: Boolean = false
 ) {
-    val codigo: String get() = "P-%03d".format(numero)
-    val codigoCaso: String get() = "C-%03d".format(numero)
+    val codigo: String get() = if (numero > 0) "P-%03d".format(numero) else "Sin código"
+    val codigoCaso: String get() = if (numero > 0) "C-%03d".format(numero) else "Sin código"
     val nombreCompleto: String get() = "$nombre $apellido"
     val nivel: Triage? get() = triage?.vigente
     val porConfirmar: Boolean get() = triage != null && triage.confirmado == null

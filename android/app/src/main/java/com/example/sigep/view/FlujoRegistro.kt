@@ -382,6 +382,11 @@ private fun PasoResumen(
                             borrador.limpiar()
                             onRegistrado(resultado.paciente)
                         }
+                        // Sin senal: queda guardado en el telefono y se envia solo; se sigue con la evaluacion.
+                        is ResultadoPaciente.EnCola -> {
+                            borrador.limpiar()
+                            onRegistrado(resultado.paciente)
+                        }
                         is ResultadoPaciente.Falla -> errorEnvio = resultado.mensaje
                     }
                     enviando = false
@@ -473,7 +478,11 @@ fun FormularioCondicion(
         ) {
             if (esNuevo) {
                 BannerInfo(
-                    "${paciente.nombreCompleto} (${paciente.codigo}) se registró correctamente.",
+                    if (paciente.sinEnviar) {
+                        "${paciente.nombreCompleto} se guardó en este teléfono y se enviará solo cuando vuelva la señal."
+                    } else {
+                        "${paciente.nombreCompleto} (${paciente.codigo}) se registró correctamente."
+                    },
                     icono = Icons.Filled.CheckCircle,
                     fondo = VerdeClaro,
                     color = VerdeSigep
@@ -639,6 +648,8 @@ fun FormularioCondicion(
                         )
                         when (val r = TriageController.evaluar(repo, paciente, cuerpo, gestante, condicionesPrevias)) {
                             is ResultadoTriage.Exito -> onGuardado()
+                            // Sin senal: la evaluacion queda guardada con su hora y se envia sola; el servidor calcula el nivel.
+                            ResultadoTriage.EnCola -> onGuardado()
                             is ResultadoTriage.Falla -> errorEnvio = r.mensaje
                         }
                         enviando = false
