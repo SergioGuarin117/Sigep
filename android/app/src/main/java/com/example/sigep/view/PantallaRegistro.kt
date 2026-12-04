@@ -1,6 +1,7 @@
 package com.example.sigep.view
 
 import com.example.sigep.controller.*
+import com.example.sigep.model.AutenticacionReglas
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -148,7 +149,13 @@ fun PantallaRegistro(onVolver: () -> Unit, onRegistroExitoso: (String) -> Unit) 
                                 "Completa todos los campos",
                                 Toast.LENGTH_SHORT
                             ).show()
-                        }  else if (
+                        } else if (AutenticacionReglas.errorContrasena(contrasenaRegistro) != null) {
+                            Toast.makeText(
+                                context,
+                                AutenticacionReglas.errorContrasena(contrasenaRegistro) ?: "",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else if (
                             Build.VERSION.SDK_INT >= 37 &&
                             ContextCompat.checkSelfPermission(context, permisoRedLocal) !=
                             PackageManager.PERMISSION_GRANTED)
@@ -174,6 +181,12 @@ fun PantallaRegistro(onVolver: () -> Unit, onRegistroExitoso: (String) -> Unit) 
                                     ResultadoRegistro.Rechazado -> Toast.makeText(
                                         context,
                                         "No se pudo crear la cuenta. Revisa si el correo ya está registrado.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+
+                                    is ResultadoRegistro.DemasiadosIntentos -> Toast.makeText(
+                                        context,
+                                        AutenticacionReglas.mensajeBloqueo(resultado.segundos),
                                         Toast.LENGTH_LONG
                                     ).show()
 

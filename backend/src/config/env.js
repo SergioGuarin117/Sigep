@@ -4,6 +4,14 @@ module.exports = {
   PORT: Number(process.env.PORT) || 3000,
   JWT_SECRET: process.env.JWT_SECRET,
   JWT_EXPIRA_EN: "1h",
+  // Seguridad: tope de cuerpo JSON, intentos de login fallidos por cuenta, ventana de bloqueo,
+  // registros por hora y por IP, y peticiones por minuto y por IP.
+  CUERPO_MAX: process.env.CUERPO_MAX || "100kb",
+  LOGIN_MAX_INTENTOS: Number(process.env.LOGIN_MAX_INTENTOS) || 10,
+  LOGIN_MAX_INTENTOS_IP: Number(process.env.LOGIN_MAX_INTENTOS_IP) || (Number(process.env.LOGIN_MAX_INTENTOS) || 10) * 10,
+  LOGIN_VENTANA_MIN: Number(process.env.LOGIN_VENTANA_MIN) || 15,
+  REGISTRO_MAX_POR_HORA: Number(process.env.REGISTRO_MAX_POR_HORA) || 20,
+  API_MAX_POR_MINUTO: Number(process.env.API_MAX_POR_MINUTO) || 1200,
   // Servicio de IA (FastAPI). Si no responde, el triage sigue funcionando solo con las reglas.
   AI_SERVICE_URL: (process.env.AI_SERVICE_URL || "http://localhost:8000").replace(/\/+$/, ""),
   AI_TIMEOUT_MS: Number(process.env.AI_TIMEOUT_MS) || 3000,

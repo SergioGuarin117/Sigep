@@ -18,7 +18,7 @@ async function verificarToken(req, res, next) {
 
   let datos;
   try {
-    datos = jwt.verify(token, JWT_SECRET);
+    datos = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
   } catch (error) {
     const expirado = error.name === "TokenExpiredError";
     return res.status(401).json({

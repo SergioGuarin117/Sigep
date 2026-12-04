@@ -12,11 +12,12 @@ error vienen en `{ "error": "..." }`.
 | GET | `/api/auth/yo` | con token | Datos del usuario autenticado (incluye `albergue_id`, `ips_id`) |
 
 ### Registro
-Cuerpo: `nombre`, `apellido`, `correo` (formato válido) y `contrasena` (mínimo 6 caracteres).
-Respuestas: `201` creada, `400` datos inválidos, `409` correo ya registrado.
+Cuerpo: `nombre`, `apellido`, `correo` (formato válido) y `contrasena` (de 6 a 72 bytes). Un `rol` enviado se ignora: siempre es `brigadista`.
+Respuestas: `201` creada, `400` datos inválidos, `409` correo ya registrado, `429` demasiados registros desde esa red.
 
 ### Login
-Cuerpo: `correo`, `contrasena`. Respuestas: `200`, `400`, `401` credenciales incorrectas.
+Cuerpo: `correo`, `contrasena`. Respuestas: `200`, `400`, `401` credenciales incorrectas, `429` demasiados intentos fallidos
+(la cabecera `Retry-After` y `reintentar_en_segundos` dicen cuánto esperar).
 
 ### Usar el token
 Enviar en cada petición protegida: `Authorization: Bearer <token>`.
@@ -25,6 +26,17 @@ Enviar en cada petición protegida: `Authorization: Bearer <token>`.
 |---|---|
 | 401 | Falta el token, es inválido o expiró |
 | 403 | El rol del usuario no tiene permiso para esa ruta |
+
+### Códigos y cabeceras comunes
+
+| Código | Cuándo |
+|---|---|
+| 404 | La ruta no existe (también en JSON) |
+| 413 | El cuerpo supera los 100 KB |
+| 429 | Se superó un límite de uso (intentos de login, registros o peticiones por minuto); lleva `Retry-After` |
+| 500 | Error interno; el mensaje es genérico, sin detalles |
+
+Todas las respuestas llevan cabeceras de seguridad y `Cache-Control: no-store`. Ver `docs/seguridad.md`.
 
 ## Gestión de usuarios (solo `coordinador_municipal`)
 
@@ -290,6 +302,17 @@ con `=`, `+`, `-` o `@` se prefijan con una comilla simple para que Excel o Shee
 
 El PDF se genera en la app (Android, `PdfDocument`), sin enviar datos a terceros; también se puede compartir como texto.
 
+## Auditoría de accesos (`/api/auditoria`, solo `coordinador_municipal`)
+
+Bitácora de quién consultó, creó, editó o exportó datos de salud. Es de solo lectura: la API no permite modificarla.
+
+| Método y ruta | Qué hace |
+|---|---|
+| `GET /api/auditoria` | Registros (`id`, `usuario_id`, `usuario`, `correo`, `rol`, `accion`, `entidad`, `entidad_id`, `ip`, `ocurrido_en`), del más reciente al más antiguo. Filtros: `usuario_id`, `accion` (`consulta`, `creacion`, `edicion`, `exportacion`), `entidad`, `entidad_id`, `desde`, `hasta`, `limite`, `desplazamiento`. Responde `{ total, limite, desplazamiento, registros }` |
+| `GET /api/auditoria/resumen?dias=7` | Accesos por usuario en los últimos N días (1–365) |
+
+Qué se registra y qué no está en `docs/seguridad.md`.
+
 ## Proteger una ruta nueva (para el equipo)
 
 ```js
@@ -304,4 +327,14 @@ router.get("/albergues", verificarToken, controlador.listar);
 router.post("/albergues", verificarToken,
   permitirRoles(ROLES.COORDINADOR_MUNICIPAL), controlador.crear);
 ```
-Dentro del controlador, `req.usuario` trae `{ id, correo, rol }`.
+Dentro del controlador, `req.usuario` trae `{ id, correo, rol, albergue_id, ips_id }`.
+
+Si la ruta entrega **datos de salud de personas**, agrega la auditoría después de las validaciones y antes del controlador:
+
+```js
+const { auditar } = require("../middlewares/auditoria");
+router.get("/:id", verificarToken, permitirRoles(...), validarId,
+  auditar("consulta", "pacientes"),            // usa :id de la ruta
+  controlador.obtener);
+router.post("/", ..., auditar("creacion", "pacientes", (req, cuerpo) => cuerpo.paciente.id), controlador.crear);
+```

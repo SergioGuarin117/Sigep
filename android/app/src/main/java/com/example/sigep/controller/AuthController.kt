@@ -2,6 +2,7 @@ package com.example.sigep.controller
 
 import android.util.Log
 import com.example.sigep.model.AuthRequest
+import com.example.sigep.model.AutenticacionReglas
 import com.example.sigep.model.RegistroRequest
 import com.example.sigep.model.RetrofitClient
 
@@ -9,6 +10,8 @@ import com.example.sigep.model.RetrofitClient
 sealed interface ResultadoLogin {
     data class Exito(val nombre: String) : ResultadoLogin
     data object CredencialesInvalidas : ResultadoLogin
+    /** El servidor bloqueo temporalmente los intentos (429). */
+    data class DemasiadosIntentos(val segundos: Int) : ResultadoLogin
     data class ErrorServidor(val codigo: Int) : ResultadoLogin
     data object SinConexion : ResultadoLogin
 }
@@ -18,6 +21,7 @@ sealed interface ResultadoRegistro {
     /** [sesionIniciada] es false si la cuenta se creo pero el inicio automatico fallo. */
     data class Exito(val mensaje: String?, val sesionIniciada: Boolean) : ResultadoRegistro
     data object Rechazado : ResultadoRegistro
+    data class DemasiadosIntentos(val segundos: Int) : ResultadoRegistro
     data class Falla(val detalle: String) : ResultadoRegistro
 }
 
@@ -44,6 +48,9 @@ object AuthController {
                     }
                 }
                 respuesta.code() == 401 -> ResultadoLogin.CredencialesInvalidas
+                respuesta.code() == 429 -> ResultadoLogin.DemasiadosIntentos(
+                    AutenticacionReglas.segundosDeEspera(respuesta.headers()["Retry-After"])
+                )
                 else -> ResultadoLogin.ErrorServidor(respuesta.code())
             }
         } catch (e: Exception) {
@@ -73,6 +80,10 @@ object AuthController {
                 ResultadoRegistro.Exito(
                     mensaje = respuesta.body()?.mensaje,
                     sesionIniciada = inicio is ResultadoLogin.Exito
+                )
+            } else if (respuesta.code() == 429) {
+                ResultadoRegistro.DemasiadosIntentos(
+                    AutenticacionReglas.segundosDeEspera(respuesta.headers()["Retry-After"])
                 )
             } else {
                 ResultadoRegistro.Rechazado

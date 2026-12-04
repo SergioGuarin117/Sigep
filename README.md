@@ -19,6 +19,8 @@ El detalle de la organizacion MVC (backend y app) esta en
 
 El modelo de datos (PostgreSQL + PostGIS) esta en [`docs/modelo-er.md`](docs/modelo-er.md).
 
+Seguridad y auditoria de accesos: [`docs/seguridad.md`](docs/seguridad.md). Pruebas y prueba de carga: [`docs/pruebas.md`](docs/pruebas.md).
+
 ## Como ejecutar
 
 ### Backend y base de datos

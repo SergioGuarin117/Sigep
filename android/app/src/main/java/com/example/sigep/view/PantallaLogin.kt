@@ -1,6 +1,7 @@
 package com.example.sigep.view
 
 import com.example.sigep.controller.*
+import com.example.sigep.model.AutenticacionReglas
 import android.os.Bundle
 import android.widget.Toast
 import android.widget.Toast.makeText
@@ -179,6 +180,12 @@ fun PantallaLogin(onCrearCuenta: () -> Unit, onLoginExitoso: (String) -> Unit) {
                                         context,
                                         "Correo o contraseña incorrectos",
                                         Toast.LENGTH_SHORT
+                                    ).show()
+
+                                    is ResultadoLogin.DemasiadosIntentos -> Toast.makeText(
+                                        context,
+                                        AutenticacionReglas.mensajeBloqueo(resultado.segundos),
+                                        Toast.LENGTH_LONG
                                     ).show()
 
                                     is ResultadoLogin.ErrorServidor -> Toast.makeText(

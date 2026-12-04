@@ -7,6 +7,7 @@ const {
   validarConfirmacion,
   validarFiltrosPendientes,
 } = require("../middlewares/validarTriage");
+const { auditar } = require("../middlewares/auditoria");
 const { ROLES } = require("../constants/roles");
 
 const router = express.Router();
@@ -18,6 +19,7 @@ router.get(
   "/pendientes",
   permitirRoles(ROLES.MEDICO_TRIAGE, ROLES.ADMIN_ALBERGUE, ROLES.COORDINADOR_MUNICIPAL),
   validarFiltrosPendientes,
+  auditar("consulta", "evaluaciones_triage", () => null),
   triageController.pendientes
 );
 
@@ -34,6 +36,7 @@ router.patch(
   permitirRoles(ROLES.MEDICO_TRIAGE),
   validarIdParam("id", "El id de la evaluación"),
   validarConfirmacion,
+  auditar("edicion", "evaluaciones_triage"),
   triageController.confirmar
 );
 

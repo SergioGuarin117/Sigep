@@ -1,6 +1,8 @@
 // MIDDLEWARE: valida y limpia el cuerpo de registro e inicio de sesion.
 const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_CONTRASENA = 6;
+// bcrypt solo usa los primeros 72 bytes: mas largo no suma seguridad y encarece el calculo.
+const MAX_BYTES_CONTRASENA = 72;
 
 function texto(valor) {
   return typeof valor === "string" ? valor.trim() : "";
@@ -30,6 +32,10 @@ function validarRegistro(req, res, next) {
     });
   }
 
+  if (Buffer.byteLength(contrasena, "utf8") > MAX_BYTES_CONTRASENA) {
+    return res.status(400).json({ error: `La contraseña admite máximo ${MAX_BYTES_CONTRASENA} bytes` });
+  }
+
   req.body = { nombre, apellido, correo, contrasena };
   next();
 }
@@ -41,6 +47,9 @@ function validarLogin(req, res, next) {
 
   if (!correo || !contrasena) {
     return res.status(400).json({ error: "Correo y contraseña son obligatorios" });
+  }
+  if (correo.length > 255 || Buffer.byteLength(contrasena, "utf8") > 1024) {
+    return res.status(400).json({ error: "Credenciales no válidas" });
   }
 
   req.body = { correo, contrasena };
