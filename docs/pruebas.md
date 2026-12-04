@@ -5,6 +5,7 @@ Cuatro niveles. Los tres primeros no necesitan Docker ni red; el de integración
 | Qué | Dónde | Cómo |
 |---|---|---|
 | Backend: reglas, validaciones, servicios, seguridad (unitarias) | `backend/test/*.test.js` | `cd backend && npm test` |
+| Backend: sincronía de la especificación OpenAPI con las rutas del código | `backend/test/openapi.test.js` | `npm test` (sin servidor) |
 | Backend: integración de seguridad contra un servidor real | `backend/test/integracion/seguridad.test.js` | ver abajo (se omiten sin `SIGEP_URL`) |
 | IA: modelo, brotes, recursos, contrato de entradas, API | `ai-service/tests/` | `cd ai-service && pip install -r requirements-dev.txt && python -m pytest` |
 | Android: reglas puras (JUnit) | `android/app/src/test/` | `cd android && ./gradlew testDebugUnitTest` |

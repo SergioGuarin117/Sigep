@@ -31,6 +31,8 @@ Integracion con historia clinica electronica, IA autonoma sin supervision
 medica, voz a texto, multilenguaje, despliegue multi-region.
 
 ## Hoja de ruta por ramas
+
+> Esta lista es la **propuesta inicial** (12 ramas). El trabajo real se organizó en 25 ramas: ver [`hoja-de-ruta.md`](hoja-de-ruta.md) y el [`informe-final.md`](informe-final.md).
 1. `chore/reestructurar-repo` (esta)
 2. `feature/modelo-datos-postgis`
 3. `feature/auth-5-roles`

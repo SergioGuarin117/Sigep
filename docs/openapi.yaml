@@ -1,0 +1,1917 @@
+openapi: 3.0.3
+info:
+  title: SIGEP - API REST
+  version: 1.0.0
+  description: |
+    API del backend de SIGEP (Node.js + Express + PostgreSQL/PostGIS): censo de afectados posdesastre, triage asistido,
+    vigilancia de brotes, capacidad hospitalaria, matriz de recursos, reportes y auditoría.
+
+    - Cuerpos y respuestas en JSON (salvo la exportación CSV). Los errores vienen como `{ "error": "..." }`.
+    - Autenticación con JWT (`Authorization: Bearer <token>`, vence en 1 h). El **rol vigente se lee de la BD en cada petición**.
+    - Cada operación indica en `x-roles` qué roles pueden usarla (`publico` = sin sesión; `sesion` = cualquier usuario con sesión).
+    - Límites: cuerpo máximo 100 KB (`413`), tope de uso por IP (`429` con `Retry-After`).
+    - Referencia narrativa y reglas de negocio: `docs/api.md`. Seguridad: `docs/seguridad.md`.
+
+    Los datos de salud de personas solo los ven brigadista, médico de triage, administrador de albergue y coordinador;
+    el director de IPS recibe `403`. Los reportes son anónimos.
+  license:
+    name: Proyecto académico
+servers:
+  - url: http://localhost:3000
+    description: Desarrollo local (docker compose up)
+  - url: http://10.0.2.2:3000
+    description: Emulador de Android (la app usa esta dirección)
+tags:
+  - name: Salud del servicio
+  - name: Autenticación
+  - name: Usuarios
+  - name: Albergues
+  - name: Riesgo sanitario
+  - name: IPS
+  - name: Grupos familiares
+  - name: Pacientes
+  - name: Triage
+  - name: Alertas
+  - name: Matriz y recomendaciones
+  - name: Reportes
+  - name: Auditoría
+security:
+  - bearerAuth: []
+
+paths:
+  /:
+    get:
+      tags: [Salud del servicio]
+      summary: Comprobar que el backend está activo
+      security: []
+      x-roles: [publico]
+      responses:
+        "200":
+          description: Activo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mensaje" }
+  /api/health/db:
+    get:
+      tags: [Salud del servicio]
+      summary: Comprobar la conexión con PostgreSQL
+      security: []
+      x-roles: [publico]
+      responses:
+        "200":
+          description: Conexión correcta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mensaje" }
+        "500": { $ref: "#/components/responses/Error500" }
+
+  # ------------------------------------------------------------ autenticación
+  /api/auth/register:
+    post:
+      tags: [Autenticación]
+      summary: Crear una cuenta (siempre con rol brigadista)
+      description: Un `rol` enviado en el cuerpo se ignora. Solo el coordinador cambia roles después (`PATCH /api/usuarios/{id}`).
+      security: []
+      x-roles: [publico]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegistroEntrada" }
+      responses:
+        "201":
+          description: Cuenta creada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  usuario: { $ref: "#/components/schemas/Usuario" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "409": { $ref: "#/components/responses/Error409" }
+        "429": { $ref: "#/components/responses/Error429" }
+  /api/auth/login:
+    post:
+      tags: [Autenticación]
+      summary: Iniciar sesión
+      description: Tras 10 intentos fallidos por correo e IP (o 100 por IP) en 15 minutos responde `429` hasta que venza la ventana.
+      security: []
+      x-roles: [publico]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginEntrada" }
+      responses:
+        "200":
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  token: { type: string, description: JWT firmado con HS256, vence en 1 hora }
+                  usuario: { $ref: "#/components/schemas/Usuario" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "429": { $ref: "#/components/responses/Error429" }
+  /api/auth/yo:
+    get:
+      tags: [Autenticación]
+      summary: Datos del usuario autenticado
+      x-roles: [sesion]
+      responses:
+        "200":
+          description: Perfil con la asignación vigente
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  usuario:
+                    allOf:
+                      - $ref: "#/components/schemas/Usuario"
+                      - type: object
+                        properties:
+                          albergue_id: { type: integer, nullable: true }
+                          ips_id: { type: integer, nullable: true }
+        "401": { $ref: "#/components/responses/Error401" }
+
+  # ------------------------------------------------------------ usuarios
+  /api/usuarios:
+    get:
+      tags: [Usuarios]
+      summary: Listar usuarios
+      x-roles: [coordinador_municipal]
+      parameters:
+        - name: rol
+          in: query
+          schema: { $ref: "#/components/schemas/Rol" }
+        - name: activo
+          in: query
+          schema: { type: boolean }
+        - name: q
+          in: query
+          description: Busca en nombre, apellido y correo
+          schema: { type: string }
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Página de usuarios
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagina"
+                  - type: object
+                    properties:
+                      usuarios:
+                        type: array
+                        items: { $ref: "#/components/schemas/UsuarioAdmin" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/usuarios/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Usuarios]
+      summary: Obtener un usuario
+      x-roles: [coordinador_municipal]
+      responses:
+        "200":
+          description: Usuario
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  usuario: { $ref: "#/components/schemas/UsuarioAdmin" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+    patch:
+      tags: [Usuarios]
+      summary: Cambiar rol, asignación o estado de la cuenta
+      description: El coordinador no puede cambiar su propio rol ni desactivarse (`403`). Desactivar una cuenta corta sus tokens al instante.
+      x-roles: [coordinador_municipal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UsuarioCambios" }
+      responses:
+        "200":
+          description: Usuario actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  usuario: { $ref: "#/components/schemas/UsuarioAdmin" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+
+  # ------------------------------------------------------------ albergues
+  /api/albergues:
+    get:
+      tags: [Albergues]
+      summary: Listar albergues
+      x-roles: [sesion]
+      parameters:
+        - name: activo
+          in: query
+          schema: { type: boolean }
+        - name: q
+          in: query
+          description: Nombre o dirección
+          schema: { type: string }
+      responses:
+        "200":
+          description: Albergues con ocupación
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  albergues:
+                    type: array
+                    items: { $ref: "#/components/schemas/Albergue" }
+        "401": { $ref: "#/components/responses/Error401" }
+    post:
+      tags: [Albergues]
+      summary: Crear un albergue
+      x-roles: [coordinador_municipal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlbergueEntrada" }
+      responses:
+        "201":
+          description: Albergue creado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  albergue: { $ref: "#/components/schemas/Albergue" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "409": { $ref: "#/components/responses/Error409" }
+  /api/albergues/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Albergues]
+      summary: Detalle de un albergue
+      x-roles: [sesion]
+      responses:
+        "200":
+          description: Albergue
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  albergue: { $ref: "#/components/schemas/Albergue" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+    patch:
+      tags: [Albergues]
+      summary: Editar un albergue (cualquier subconjunto de campos)
+      x-roles: [coordinador_municipal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlbergueEntrada" }
+      responses:
+        "200":
+          description: Albergue actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  albergue: { $ref: "#/components/schemas/Albergue" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "409": { $ref: "#/components/responses/Error409" }
+  /api/albergues/{id}/riesgo:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Riesgo sanitario]
+      summary: Riesgo sanitario actual del albergue
+      x-roles: [sesion]
+      responses:
+        "200":
+          description: Nivel calculado con el último registro de factores
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  riesgo: { $ref: "#/components/schemas/Riesgo" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+  /api/albergues/{id}/factores-riesgo:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Riesgo sanitario]
+      summary: Historial de registros de factores de riesgo (el más reciente primero)
+      x-roles: [sesion]
+      parameters:
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Página de registros
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagina"
+                  - type: object
+                    properties:
+                      registros:
+                        type: array
+                        items: { $ref: "#/components/schemas/RegistroRiesgo" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+    post:
+      tags: [Riesgo sanitario]
+      summary: Registrar factores de riesgo del albergue
+      description: El coordinador en cualquier albergue; administrador de albergue y brigadista solo en el suyo.
+      x-roles: [coordinador_municipal, admin_albergue, brigadista]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegistroRiesgoEntrada" }
+      responses:
+        "201":
+          description: Registro creado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  registro: { $ref: "#/components/schemas/RegistroRiesgo" }
+                  riesgo: { $ref: "#/components/schemas/Riesgo" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+  /api/riesgo/albergues:
+    get:
+      tags: [Riesgo sanitario]
+      summary: Resumen de riesgo de los albergues activos (el más alto primero)
+      x-roles: [sesion]
+      responses:
+        "200":
+          description: Albergues con su riesgo y conteo por nivel
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  conteo:
+                    type: object
+                    additionalProperties: { type: integer }
+                  albergues:
+                    type: array
+                    items: { $ref: "#/components/schemas/Riesgo" }
+        "401": { $ref: "#/components/responses/Error401" }
+
+  # ------------------------------------------------------------ IPS
+  /api/ips:
+    get:
+      tags: [IPS]
+      summary: Listar IPS con resumen de camas, inventario, personal y semáforo
+      x-roles: [sesion]
+      parameters:
+        - name: activo
+          in: query
+          schema: { type: boolean }
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Lista de IPS
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  ips:
+                    type: array
+                    items: { $ref: "#/components/schemas/IpsResumen" }
+        "401": { $ref: "#/components/responses/Error401" }
+    post:
+      tags: [IPS]
+      summary: Crear una IPS
+      x-roles: [coordinador_municipal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IpsEntrada" }
+      responses:
+        "201":
+          description: IPS creada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  ips: { $ref: "#/components/schemas/IpsResumen" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "409": { $ref: "#/components/responses/Error409" }
+  /api/ips/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [IPS]
+      summary: Detalle de una IPS (camas, inventario, personal y semáforo)
+      x-roles: [sesion]
+      responses:
+        "200":
+          description: Detalle
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ips: { $ref: "#/components/schemas/IpsDetalle" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+    patch:
+      tags: [IPS]
+      summary: Editar una IPS
+      x-roles: [coordinador_municipal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IpsEntrada" }
+      responses:
+        "200":
+          description: IPS actualizada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  ips: { $ref: "#/components/schemas/IpsResumen" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "409": { $ref: "#/components/responses/Error409" }
+  /api/ips/{id}/camas:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [IPS]
+      summary: Crear o actualizar las camas de un tipo (upsert)
+      description: El coordinador en cualquier IPS; el director de IPS solo en la suya. `ocupadas` no puede superar `total`.
+      x-roles: [coordinador_municipal, director_ips]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, total, ocupadas]
+              properties:
+                tipo: { type: string, enum: [general, uci, urgencias] }
+                total: { type: integer, minimum: 0 }
+                ocupadas: { type: integer, minimum: 0 }
+      responses:
+        "200": { $ref: "#/components/responses/Guardado" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+  /api/ips/{id}/inventario:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [IPS]
+      summary: Crear o actualizar un ítem de inventario (upsert por categoría y nombre)
+      x-roles: [coordinador_municipal, director_ips]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categoria, nombre, cantidad]
+              properties:
+                categoria: { type: string, enum: [medicamento, insumo] }
+                nombre: { type: string }
+                unidad: { type: string }
+                cantidad: { type: integer, minimum: 0 }
+                stock_minimo: { type: integer, minimum: 0 }
+      responses:
+        "200": { $ref: "#/components/responses/Guardado" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+  /api/ips/{id}/personal:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [IPS]
+      summary: Crear o actualizar un perfil de personal (upsert por perfil)
+      description: "`disponibles` no puede superar `total`."
+      x-roles: [coordinador_municipal, director_ips]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [perfil, total, disponibles]
+              properties:
+                perfil: { type: string }
+                total: { type: integer, minimum: 0 }
+                disponibles: { type: integer, minimum: 0 }
+      responses:
+        "200": { $ref: "#/components/responses/Guardado" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+  /api/ips/{id}/inventario/{itemId}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - $ref: "#/components/parameters/ItemId"
+    delete:
+      tags: [IPS]
+      summary: Eliminar un ítem de inventario
+      x-roles: [coordinador_municipal, director_ips]
+      responses:
+        "200":
+          description: Eliminado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mensaje" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+  /api/ips/{id}/personal/{itemId}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - $ref: "#/components/parameters/ItemId"
+    delete:
+      tags: [IPS]
+      summary: Eliminar un perfil de personal
+      x-roles: [coordinador_municipal, director_ips]
+      responses:
+        "200":
+          description: Eliminado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mensaje" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+
+  # ------------------------------------------------------------ grupos familiares
+  /api/grupos-familiares:
+    get:
+      tags: [Grupos familiares]
+      summary: Listar grupos familiares
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      parameters:
+        - name: albergue_id
+          in: query
+          schema: { type: integer }
+        - name: q
+          in: query
+          description: Código o zona
+          schema: { type: string }
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Página de grupos
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagina"
+                  - type: object
+                    properties:
+                      grupos:
+                        type: array
+                        items: { $ref: "#/components/schemas/GrupoFamiliar" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+    post:
+      tags: [Grupos familiares]
+      summary: Registrar un grupo familiar (el código GF-0001 lo genera el servidor)
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GrupoEntrada" }
+      responses:
+        "201":
+          description: Grupo registrado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  grupo: { $ref: "#/components/schemas/GrupoFamiliar" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/grupos-familiares/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Grupos familiares]
+      summary: Detalle del grupo con sus integrantes
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      responses:
+        "200":
+          description: Grupo con `integrantes`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  grupo: { $ref: "#/components/schemas/GrupoFamiliar" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+    patch:
+      tags: [Grupos familiares]
+      summary: Editar un grupo familiar
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GrupoEntrada" }
+      responses:
+        "200":
+          description: Grupo actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  grupo: { $ref: "#/components/schemas/GrupoFamiliar" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+
+  # ------------------------------------------------------------ pacientes
+  /api/pacientes:
+    get:
+      tags: [Pacientes]
+      summary: Listar pacientes
+      description: Cada acceso queda en la bitácora de auditoría. Incluye el triage vigente de cada paciente.
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      parameters:
+        - name: albergue_id
+          in: query
+          schema: { type: integer }
+        - name: grupo_familiar_id
+          in: query
+          schema: { type: integer }
+        - name: cerrado
+          in: query
+          schema: { type: boolean }
+        - name: nivel
+          in: query
+          schema: { $ref: "#/components/schemas/NivelTriage" }
+        - name: q
+          in: query
+          description: Nombre, apellido o documento
+          schema: { type: string }
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Página de pacientes
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagina"
+                  - type: object
+                    properties:
+                      pacientes:
+                        type: array
+                        items: { $ref: "#/components/schemas/Paciente" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+    post:
+      tags: [Pacientes]
+      summary: Registrar un paciente (con historia clínica opcional)
+      description: |
+        Acepta `Idempotency-Key` (UUID): si la app reintenta un envío cuya respuesta se perdió, el servidor devuelve
+        el paciente ya creado con `200` y `repetido: true` en vez de duplicarlo. Documento repetido: `409`.
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PacienteEntrada" }
+      responses:
+        "200":
+          description: "Envío repetido (misma `Idempotency-Key`): devuelve lo ya creado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PacienteRespuesta" }
+        "201":
+          description: Paciente registrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PacienteRespuesta" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "409": { $ref: "#/components/responses/Error409" }
+  /api/pacientes/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Pacientes]
+      summary: Detalle de un paciente con su historia clínica
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      responses:
+        "200":
+          description: Paciente con `historia_clinica`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  paciente: { $ref: "#/components/schemas/Paciente" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+    patch:
+      tags: [Pacientes]
+      summary: Editar datos de un paciente
+      description: "`cerrado` (dar de alta o reabrir) solo lo cambian médico, administrador de albergue o coordinador."
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PacienteEntrada" }
+      responses:
+        "200":
+          description: Paciente actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  paciente: { $ref: "#/components/schemas/Paciente" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "409": { $ref: "#/components/responses/Error409" }
+  /api/pacientes/{id}/triage:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Triage]
+      summary: Registrar una evaluación de triage
+      description: |
+        Calcula la sugerencia con las reglas `reglas-v1` y consulta la segunda opinión de la IA (si falla, se guarda igual).
+        El nivel **final** lo confirma un médico. `409` si el caso está cerrado. Acepta `Idempotency-Key` y `evaluado_en`
+        (hora real de los signos tomados sin conexión; máximo 30 días atrás).
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EvaluacionEntrada" }
+      responses:
+        "200":
+          description: Envío repetido (misma `Idempotency-Key`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EvaluacionRespuesta" }
+        "201":
+          description: Evaluación registrada, pendiente de confirmación médica
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EvaluacionRespuesta" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "409": { $ref: "#/components/responses/Error409" }
+    get:
+      tags: [Triage]
+      summary: Historial de evaluaciones del paciente (la más reciente primero)
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      responses:
+        "200":
+          description: Evaluaciones
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  evaluaciones:
+                    type: array
+                    items: { $ref: "#/components/schemas/Evaluacion" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+  /api/pacientes/{id}/{tipo}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - $ref: "#/components/parameters/TipoHistoria"
+    post:
+      tags: [Pacientes]
+      summary: Agregar un registro a la historia clínica
+      description: |
+        Cuerpo según el tipo. `morbilidades`: `descripcion` (obligatoria), `codigo_cie10`, `desde`.
+        `medicamentos`: `medicamento` (obligatorio), `dosis`, `frecuencia`, `requiere_suministro`.
+        `vacunas`: `vacuna` (obligatoria), `dosis_numero`, `fecha_aplicacion`.
+      x-roles: [brigadista, medico_triage, admin_albergue, coordinador_municipal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "201":
+          description: Registro agregado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  registro: { type: object, additionalProperties: true }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+  /api/pacientes/{id}/{tipo}/{itemId}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - $ref: "#/components/parameters/TipoHistoria"
+      - $ref: "#/components/parameters/ItemId"
+    delete:
+      tags: [Pacientes]
+      summary: Eliminar un registro de la historia clínica
+      x-roles: [medico_triage, admin_albergue, coordinador_municipal]
+      responses:
+        "200":
+          description: Eliminado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mensaje" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+
+  # ------------------------------------------------------------ triage
+  /api/triage/pendientes:
+    get:
+      tags: [Triage]
+      summary: Cola de evaluaciones sin confirmar
+      description: La última evaluación de cada paciente con caso abierto, ordenada rojo, negro, amarillo, verde.
+      x-roles: [medico_triage, admin_albergue, coordinador_municipal]
+      parameters:
+        - name: albergue_id
+          in: query
+          schema: { type: integer }
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Página de pendientes
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagina"
+                  - type: object
+                    properties:
+                      pendientes:
+                        type: array
+                        items: { type: object, additionalProperties: true }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/triage/ia/estado:
+    get:
+      tags: [Triage]
+      summary: Estado del servicio de IA (disponibilidad, modelo y métricas)
+      x-roles: [medico_triage, admin_albergue, coordinador_municipal]
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/triage/{id}/confirmar:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      tags: [Triage]
+      summary: Confirmar el nivel final de una evaluación
+      description: Solo el médico de triage, una sola vez por evaluación (para corregir se registra una evaluación nueva; `409` si ya estaba confirmada).
+      x-roles: [medico_triage]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nivel_final]
+              properties:
+                nivel_final: { $ref: "#/components/schemas/NivelTriage" }
+      responses:
+        "200":
+          description: Nivel confirmado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EvaluacionRespuesta" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "409": { $ref: "#/components/responses/Error409" }
+
+  # ------------------------------------------------------------ alertas
+  /api/alertas:
+    get:
+      tags: [Alertas]
+      summary: Listar alertas epidemiológicas (las sin resolver y más graves primero)
+      x-roles: [sesion]
+      parameters:
+        - name: estado
+          in: query
+          schema: { $ref: "#/components/schemas/EstadoAlerta" }
+        - name: nivel
+          in: query
+          schema: { $ref: "#/components/schemas/NivelAlerta" }
+        - name: sindrome
+          in: query
+          schema: { $ref: "#/components/schemas/Sindrome" }
+        - name: origen
+          in: query
+          schema: { type: string, enum: [ia, manual] }
+        - name: albergue_id
+          in: query
+          schema: { type: integer }
+        - name: activas
+          in: query
+          schema: { type: boolean }
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Página de alertas y conteo de activas por nivel
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagina"
+                  - type: object
+                    properties:
+                      activas:
+                        type: object
+                        additionalProperties: { type: integer }
+                      alertas:
+                        type: array
+                        items: { $ref: "#/components/schemas/Alerta" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+    post:
+      tags: [Alertas]
+      summary: Crear una alerta manual
+      description: Coordinador y médico en cualquier albergue; administrador de albergue y brigadista solo con `albergue_id` de su albergue.
+      x-roles: [coordinador_municipal, medico_triage, admin_albergue, brigadista]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sindrome, nivel, titulo]
+              properties:
+                sindrome: { $ref: "#/components/schemas/Sindrome" }
+                nivel: { $ref: "#/components/schemas/NivelAlerta" }
+                titulo: { type: string, maxLength: 200 }
+                albergue_id: { type: integer }
+                casos_detectados: { type: integer, minimum: 0 }
+                descripcion: { type: string }
+      responses:
+        "201":
+          description: Alerta creada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  alerta: { $ref: "#/components/schemas/Alerta" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/alertas/deteccion:
+    get:
+      tags: [Alertas]
+      summary: Estado de la detección automática de brotes
+      x-roles: [coordinador_municipal, medico_triage]
+      responses:
+        "200":
+          description: Tarea periódica, parámetros, última pasada y estado de la IA
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/alertas/detectar:
+    post:
+      tags: [Alertas]
+      summary: Ejecutar una pasada de detección de brotes ahora
+      description: "`503` si la IA no responde (no se crean alertas); `409` si ya hay una pasada en curso."
+      x-roles: [coordinador_municipal]
+      responses:
+        "200":
+          description: Pasada completada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  creadas: { type: integer }
+                  actualizadas: { type: integer }
+                  omitidas: { type: integer }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "409": { $ref: "#/components/responses/Error409" }
+        "503": { $ref: "#/components/responses/Error503" }
+  /api/alertas/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Alertas]
+      summary: Detalle de una alerta (motivos e historial en `detalle`)
+      x-roles: [sesion]
+      responses:
+        "200":
+          description: Alerta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alerta: { $ref: "#/components/schemas/Alerta" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "404": { $ref: "#/components/responses/Error404" }
+  /api/alertas/{id}/estado:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      tags: [Alertas]
+      summary: Cambiar el estado de una alerta
+      description: |
+        Queda registrado quién, cuándo y el estado anterior en `detalle.historial`. Coordinador y médico en cualquier alerta;
+        administrador de albergue solo en las de su albergue. Reabrir una alerta resuelta: solo el coordinador.
+      x-roles: [coordinador_municipal, medico_triage, admin_albergue]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado: { $ref: "#/components/schemas/EstadoAlerta" }
+                nota: { type: string }
+      responses:
+        "200":
+          description: Estado actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  alerta: { $ref: "#/components/schemas/Alerta" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+
+  # ------------------------------------------------------------ matriz y recomendaciones
+  /api/matriz:
+    get:
+      tags: [Matriz y recomendaciones]
+      summary: Matriz demanda vs. capacidad de la red
+      description: Resumen, recursos municipales, celdas por IPS y demanda por albergue (con coordenadas para el mapa).
+      x-roles: [coordinador_municipal, medico_triage, director_ips]
+      responses:
+        "200":
+          description: Matriz
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resumen: { type: object, additionalProperties: true }
+                  recursos: { type: array, items: { type: object, additionalProperties: true } }
+                  ips: { type: array, items: { type: object, additionalProperties: true } }
+                  albergues: { type: array, items: { type: object, additionalProperties: true } }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/recomendaciones:
+    get:
+      tags: [Matriz y recomendaciones]
+      summary: Listar recomendaciones de reparto de recursos (las sugeridas primero)
+      description: El director de IPS solo ve las de su IPS.
+      x-roles: [coordinador_municipal, medico_triage, director_ips]
+      parameters:
+        - name: estado
+          in: query
+          schema: { $ref: "#/components/schemas/EstadoRecomendacion" }
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Página de recomendaciones
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagina"
+                  - type: object
+                    properties:
+                      sugeridas: { type: integer }
+                      recomendaciones:
+                        type: array
+                        items: { $ref: "#/components/schemas/Recomendacion" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/recomendaciones/generar:
+    post:
+      tags: [Matriz y recomendaciones]
+      summary: Generar recomendaciones con la IA (reemplaza las sugeridas)
+      description: "`503` si la IA no responde (no se pierde nada); `409` si ya hay una generación en curso."
+      x-roles: [coordinador_municipal]
+      responses:
+        "200":
+          description: Generadas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  generadas: { type: integer }
+                  reemplazadas: { type: integer }
+                  ya_aprobadas: { type: integer }
+                  sin_cubrir: { type: array, items: { type: object, additionalProperties: true } }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "409": { $ref: "#/components/responses/Error409" }
+        "503": { $ref: "#/components/responses/Error503" }
+  /api/recomendaciones/{id}/estado:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      tags: [Matriz y recomendaciones]
+      summary: Aprobar, rechazar o marcar como ejecutada una recomendación
+      description: "Transiciones: `aprobada` desde `sugerida`; `rechazada` desde `sugerida` o `aprobada`; `ejecutada` desde `aprobada`. Otra transición: `409`."
+      x-roles: [coordinador_municipal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado: { type: string, enum: [aprobada, rechazada, ejecutada] }
+      responses:
+        "200":
+          description: Estado actualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mensaje: { type: string }
+                  recomendacion: { $ref: "#/components/schemas/Recomendacion" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "409": { $ref: "#/components/responses/Error409" }
+
+  # ------------------------------------------------------------ reportes
+  /api/reportes/resumen:
+    get:
+      tags: [Reportes]
+      summary: Balance de situación (anónimo)
+      description: El coordinador y el director de IPS ven toda la red; el administrador de albergue solo su albergue.
+      x-roles: [coordinador_municipal, admin_albergue, director_ips]
+      parameters:
+        - name: dias
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 90, default: 7 }
+      responses:
+        "200":
+          description: Resumen
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/reportes/casos:
+    get:
+      tags: [Reportes]
+      summary: Exportar casos anónimos (JSON o CSV)
+      description: Sin nombres, documentos, teléfonos ni fecha de nacimiento. El administrador de albergue solo recibe su albergue. Tope de 20 000 filas. Queda en la bitácora como `exportacion`.
+      x-roles: [coordinador_municipal, admin_albergue]
+      parameters:
+        - $ref: "#/components/parameters/Formato"
+        - $ref: "#/components/parameters/Desde"
+        - $ref: "#/components/parameters/Hasta"
+      responses:
+        "200": { $ref: "#/components/responses/Exportacion" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/reportes/alertas:
+    get:
+      tags: [Reportes]
+      summary: Exportar alertas (JSON o CSV)
+      x-roles: [coordinador_municipal, admin_albergue, director_ips]
+      parameters:
+        - $ref: "#/components/parameters/Formato"
+        - $ref: "#/components/parameters/Desde"
+        - $ref: "#/components/parameters/Hasta"
+      responses:
+        "200": { $ref: "#/components/responses/Exportacion" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+
+  # ------------------------------------------------------------ auditoría
+  /api/auditoria:
+    get:
+      tags: [Auditoría]
+      summary: Bitácora de accesos a datos de salud (solo lectura)
+      description: Quién consultó, creó, editó o exportó datos de salud, sobre qué y desde qué IP. No guarda contenido. Del más reciente al más antiguo.
+      x-roles: [coordinador_municipal]
+      parameters:
+        - name: usuario_id
+          in: query
+          schema: { type: integer }
+        - name: accion
+          in: query
+          schema: { type: string, enum: [consulta, creacion, edicion, exportacion] }
+        - name: entidad
+          in: query
+          schema: { type: string, example: pacientes }
+        - name: entidad_id
+          in: query
+          schema: { type: integer }
+        - $ref: "#/components/parameters/Desde"
+        - $ref: "#/components/parameters/Hasta"
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Página de registros
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Pagina"
+                  - type: object
+                    properties:
+                      registros:
+                        type: array
+                        items: { $ref: "#/components/schemas/RegistroAuditoria" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+  /api/auditoria/resumen:
+    get:
+      tags: [Auditoría]
+      summary: Accesos por usuario en los últimos N días (para detectar consultas masivas)
+      x-roles: [coordinador_municipal]
+      parameters:
+        - name: dias
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 365, default: 7 }
+      responses:
+        "200":
+          description: Resumen por usuario
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dias: { type: integer }
+                  usuarios:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        usuario_id: { type: integer, nullable: true }
+                        usuario: { type: string, nullable: true }
+                        rol: { $ref: "#/components/schemas/Rol" }
+                        accesos: { type: integer }
+                        consultas: { type: integer }
+                        creaciones: { type: integer }
+                        ediciones: { type: integer }
+                        exportaciones: { type: integer }
+                        pacientes_distintos: { type: integer }
+                        ultimo_acceso: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    ItemId:
+      name: itemId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    TipoHistoria:
+      name: tipo
+      in: path
+      required: true
+      schema: { type: string, enum: [morbilidades, medicamentos, vacunas] }
+    Limite:
+      name: limite
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Desplazamiento:
+      name: desplazamiento
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    Formato:
+      name: formato
+      in: query
+      schema: { type: string, enum: [json, csv], default: json }
+    Desde:
+      name: desde
+      in: query
+      description: Fecha inclusiva AAAA-MM-DD (zona horaria America/Bogota)
+      schema: { type: string, format: date }
+    Hasta:
+      name: hasta
+      in: query
+      description: Fecha inclusiva AAAA-MM-DD (zona horaria America/Bogota)
+      schema: { type: string, format: date }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: UUID generado por la app para cada envío; permite reintentar sin duplicar. Vale por usuario.
+      schema: { type: string, format: uuid }
+  responses:
+    Error400:
+      description: Datos inválidos
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Error401:
+      description: Falta el token, es inválido, expiró o la cuenta ya no está activa
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Error403:
+      description: El rol no tiene permiso para esta acción
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Error404:
+      description: No existe el recurso
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Error409:
+      description: Conflicto (duplicado, estado que no admite el cambio o tarea ya en curso)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Error429:
+      description: Se superó un límite de uso. La cabecera `Retry-After` indica los segundos de espera.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Error"
+              - type: object
+                properties:
+                  reintentar_en_segundos: { type: integer }
+    Error500:
+      description: Error interno (mensaje genérico, sin detalles)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Error503:
+      description: El servicio de IA no está disponible
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Error"
+              - type: object
+                properties:
+                  motivo: { type: string }
+    Guardado:
+      description: Registro guardado (upsert)
+      content:
+        application/json:
+          schema: { type: object, additionalProperties: true }
+    Exportacion:
+      description: Descarga (`Content-Disposition`). CSV en UTF-8 con BOM y CRLF; las celdas que empiezan con `=`, `+`, `-` o `@` se neutralizan. `X-Total-Filas` trae el total y `X-Exportacion-Truncada` indica si se llegó al tope.
+      headers:
+        X-Total-Filas:
+          schema: { type: integer }
+        X-Exportacion-Truncada:
+          schema: { type: string, enum: ["true"] }
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              conjunto: { type: string }
+              total: { type: integer }
+              truncado: { type: boolean }
+              filas: { type: array, items: { type: object, additionalProperties: true } }
+        text/csv:
+          schema: { type: string }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    Mensaje:
+      type: object
+      properties:
+        mensaje: { type: string }
+    Pagina:
+      type: object
+      properties:
+        total: { type: integer }
+        limite: { type: integer }
+        desplazamiento: { type: integer }
+    Rol:
+      type: string
+      enum: [brigadista, medico_triage, admin_albergue, director_ips, coordinador_municipal]
+    NivelTriage:
+      type: string
+      enum: [verde, amarillo, rojo, negro]
+    NivelAlerta:
+      type: string
+      enum: [moderada, alta, critica]
+    EstadoAlerta:
+      type: string
+      enum: [evaluacion, seguimiento, intervencion, resuelta]
+    EstadoRecomendacion:
+      type: string
+      enum: [sugerida, aprobada, rechazada, ejecutada]
+    Sindrome:
+      type: string
+      enum: [febril, gastrointestinal, respiratorio, trauma, otro]
+    NivelRiesgo:
+      type: string
+      enum: [bajo, medio, alto]
+    Usuario:
+      type: object
+      properties:
+        id: { type: integer }
+        nombre: { type: string }
+        apellido: { type: string }
+        correo: { type: string, format: email }
+        rol: { $ref: "#/components/schemas/Rol" }
+    UsuarioAdmin:
+      allOf:
+        - $ref: "#/components/schemas/Usuario"
+        - type: object
+          properties:
+            albergue_id: { type: integer, nullable: true }
+            ips_id: { type: integer, nullable: true }
+            activo: { type: boolean }
+            creado_en: { type: string, format: date-time }
+    RegistroEntrada:
+      type: object
+      required: [nombre, apellido, correo, contrasena]
+      properties:
+        nombre: { type: string, maxLength: 100 }
+        apellido: { type: string, maxLength: 100 }
+        correo: { type: string, format: email, maxLength: 255 }
+        contrasena: { type: string, minLength: 6, description: De 6 a 72 bytes }
+    LoginEntrada:
+      type: object
+      required: [correo, contrasena]
+      properties:
+        correo: { type: string, format: email }
+        contrasena: { type: string }
+    UsuarioCambios:
+      type: object
+      minProperties: 1
+      properties:
+        rol: { $ref: "#/components/schemas/Rol" }
+        albergue_id: { type: integer, nullable: true }
+        ips_id: { type: integer, nullable: true }
+        activo: { type: boolean }
+    Albergue:
+      type: object
+      properties:
+        id: { type: integer }
+        nombre: { type: string }
+        direccion: { type: string, nullable: true }
+        latitud: { type: number, nullable: true }
+        longitud: { type: number, nullable: true }
+        capacidad_personas: { type: integer }
+        personas_alojadas: { type: integer, description: Pacientes con caso abierto asignados al albergue }
+        ocupacion_porcentaje: { type: integer, nullable: true, description: null si la capacidad es 0 }
+        activo: { type: boolean }
+        creado_en: { type: string, format: date-time }
+    AlbergueEntrada:
+      type: object
+      properties:
+        nombre: { type: string, description: Obligatorio al crear; único }
+        direccion: { type: string }
+        capacidad_personas: { type: integer, minimum: 0 }
+        latitud: { type: number, nullable: true, description: Siempre junto con longitud }
+        longitud: { type: number, nullable: true }
+        activo: { type: boolean }
+    RegistroRiesgoEntrada:
+      type: object
+      required: [calidad_agua, hacinamiento, manejo_desechos]
+      properties:
+        calidad_agua: { $ref: "#/components/schemas/NivelRiesgo" }
+        hacinamiento: { $ref: "#/components/schemas/NivelRiesgo" }
+        manejo_desechos: { $ref: "#/components/schemas/NivelRiesgo" }
+        personas_alojadas: { type: integer, minimum: 0, description: Si falta se guarda la ocupación actual }
+        observaciones: { type: string }
+    RegistroRiesgo:
+      type: object
+      properties:
+        id: { type: integer }
+        albergue_id: { type: integer }
+        calidad_agua: { $ref: "#/components/schemas/NivelRiesgo" }
+        hacinamiento: { $ref: "#/components/schemas/NivelRiesgo" }
+        manejo_desechos: { $ref: "#/components/schemas/NivelRiesgo" }
+        personas_alojadas: { type: integer }
+        observaciones: { type: string, nullable: true }
+        registrado_por: { type: integer, nullable: true }
+        registrado_por_nombre: { type: string, nullable: true }
+        registrado_en: { type: string, format: date-time }
+    Riesgo:
+      type: object
+      description: Riesgo calculado (bajo=0, medio=1, alto=2 por factor; nivel alto con 2 factores altos o puntaje ≥ 4).
+      properties:
+        albergue_id: { type: integer }
+        albergue: { type: string }
+        nivel: { type: string, enum: [bajo, medio, alto, sin_datos] }
+        puntaje: { type: integer, nullable: true }
+        desactualizado: { type: boolean, description: true si el último registro tiene más de 72 horas }
+        ultimo_registro:
+          allOf:
+            - $ref: "#/components/schemas/RegistroRiesgo"
+          nullable: true
+    IpsEntrada:
+      type: object
+      properties:
+        nombre: { type: string, description: Único }
+        nit: { type: string }
+        nivel_atencion: { type: integer, minimum: 1, maximum: 4 }
+        direccion: { type: string }
+        latitud: { type: number, nullable: true }
+        longitud: { type: number, nullable: true }
+        activo: { type: boolean }
+    IpsResumen:
+      type: object
+      description: Datos de la IPS más el resumen de camas, ítems bajo el mínimo, personal y `semaforo`.
+      additionalProperties: true
+      properties:
+        id: { type: integer }
+        nombre: { type: string }
+        semaforo: { $ref: "#/components/schemas/Semaforo" }
+    IpsDetalle:
+      type: object
+      additionalProperties: true
+      properties:
+        id: { type: integer }
+        nombre: { type: string }
+        camas: { type: array, items: { type: object, additionalProperties: true } }
+        inventario: { type: array, items: { type: object, additionalProperties: true } }
+        personal: { type: array, items: { type: object, additionalProperties: true } }
+        semaforo: { $ref: "#/components/schemas/Semaforo" }
+    Semaforo:
+      type: object
+      description: rojo, amarillo, verde o null si no hay datos, con los motivos legibles.
+      properties:
+        nivel: { type: string, enum: [rojo, amarillo, verde], nullable: true }
+        motivos: { type: array, items: { type: string } }
+    GrupoEntrada:
+      type: object
+      properties:
+        albergue_id: { type: integer, nullable: true }
+        zona_afectacion: { type: string, description: Para quienes no están en albergue }
+        latitud: { type: number }
+        longitud: { type: number }
+        numero_integrantes: { type: integer, minimum: 1, default: 1 }
+        observaciones: { type: string }
+    GrupoFamiliar:
+      type: object
+      properties:
+        id: { type: integer }
+        codigo: { type: string, example: GF-0001 }
+        albergue_id: { type: integer, nullable: true }
+        zona_afectacion: { type: string, nullable: true }
+        latitud: { type: number, nullable: true }
+        longitud: { type: number, nullable: true }
+        numero_integrantes: { type: integer }
+        integrantes_registrados: { type: integer }
+        observaciones: { type: string, nullable: true }
+        registrado_por: { type: integer, nullable: true }
+        creado_en: { type: string, format: date-time }
+        integrantes:
+          type: array
+          description: Solo en el detalle
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              codigo: { type: string }
+              nombre_completo: { type: string }
+              cerrado: { type: boolean }
+    PacienteEntrada:
+      type: object
+      description: "`nombres` y `apellidos` son obligatorios al crear. `tipo_documento` y `numero_documento` van juntos (el par es único)."
+      properties:
+        nombres: { type: string, maxLength: 100 }
+        apellidos: { type: string, maxLength: 100 }
+        tipo_documento: { type: string, maxLength: 20 }
+        numero_documento: { type: string, maxLength: 30 }
+        fecha_nacimiento: { type: string, format: date, description: No futura }
+        sexo: { type: string, enum: [femenino, masculino, otro] }
+        tipo_sangre: { type: string, enum: [A+, A-, B+, B-, AB+, AB-, O+, O-] }
+        telefono: { type: string, maxLength: 30 }
+        gestante: { type: boolean }
+        condiciones_previas: { type: string }
+        observaciones: { type: string }
+        grupo_familiar_id: { type: integer, nullable: true }
+        albergue_id: { type: integer, nullable: true }
+        cerrado: { type: boolean, description: Solo médico, administrador de albergue o coordinador }
+        datos_ocr: { type: object, additionalProperties: true, description: Texto extraído del documento y su confianza }
+        morbilidades:
+          type: array
+          maxItems: 30
+          items: { type: object, additionalProperties: true }
+        medicamentos:
+          type: array
+          maxItems: 30
+          items: { type: object, additionalProperties: true }
+        vacunas:
+          type: array
+          maxItems: 30
+          items: { type: object, additionalProperties: true }
+    Paciente:
+      type: object
+      properties:
+        id: { type: integer }
+        codigo: { type: string, example: P-001 }
+        nombre_completo: { type: string }
+        nombres: { type: string }
+        apellidos: { type: string }
+        tipo_documento: { type: string, nullable: true }
+        numero_documento: { type: string, nullable: true }
+        fecha_nacimiento: { type: string, format: date, nullable: true }
+        edad: { type: integer, nullable: true }
+        sexo: { type: string, nullable: true }
+        tipo_sangre: { type: string, nullable: true }
+        telefono: { type: string, nullable: true }
+        gestante: { type: boolean }
+        condiciones_previas: { type: string, nullable: true }
+        observaciones: { type: string, nullable: true }
+        grupo_familiar_id: { type: integer, nullable: true }
+        albergue_id: { type: integer, nullable: true }
+        cerrado: { type: boolean }
+        datos_ocr: { type: object, nullable: true, additionalProperties: true }
+        registrado_por: { type: integer, nullable: true }
+        creado_en: { type: string, format: date-time }
+        actualizado_en: { type: string, format: date-time }
+        triage:
+          nullable: true
+          type: object
+          description: Evaluación vigente
+          properties:
+            evaluacion_id: { type: integer }
+            nivel_sugerido: { $ref: "#/components/schemas/NivelTriage" }
+            nivel_final: { allOf: [{ $ref: "#/components/schemas/NivelTriage" }], nullable: true }
+            nivel_vigente: { $ref: "#/components/schemas/NivelTriage" }
+            confirmado: { type: boolean }
+            evaluado_en: { type: string, format: date-time }
+            sindrome: { type: string, nullable: true }
+            estado_clinico: { type: string, nullable: true }
+            requiere_traslado: { type: boolean, nullable: true }
+        historia_clinica:
+          type: object
+          description: Solo en el detalle
+          properties:
+            morbilidades: { type: array, items: { type: object, additionalProperties: true } }
+            medicamentos: { type: array, items: { type: object, additionalProperties: true } }
+            vacunas: { type: array, items: { type: object, additionalProperties: true } }
+    PacienteRespuesta:
+      type: object
+      properties:
+        mensaje: { type: string }
+        repetido: { type: boolean, description: true si fue un reintento con la misma Idempotency-Key }
+        paciente: { $ref: "#/components/schemas/Paciente" }
+    EvaluacionEntrada:
+      type: object
+      description: Todos los campos son opcionales; los que falten se avisan en `datos_faltantes`. La edad y la gestación salen del paciente.
+      properties:
+        frecuencia_cardiaca: { type: integer, minimum: 0, maximum: 300 }
+        frecuencia_respiratoria: { type: integer, minimum: 0, maximum: 100 }
+        presion_sistolica: { type: integer, minimum: 0, maximum: 300 }
+        presion_diastolica: { type: integer, minimum: 0, maximum: 200, description: No mayor que la sistólica }
+        temperatura: { type: number, minimum: 25, maximum: 45 }
+        saturacion_oxigeno: { type: integer, minimum: 0, maximum: 100 }
+        conciencia: { type: string, enum: [alerta, voz, dolor, inconsciente] }
+        sintomas: { type: array, items: { type: string } }
+        sindrome: { $ref: "#/components/schemas/Sindrome" }
+        estado_clinico: { type: string, enum: [estable, observacion, grave, critico] }
+        requiere_traslado: { type: boolean }
+        notas: { type: string }
+        evaluado_en: { type: string, format: date-time, description: Hora real de los signos tomados sin conexión }
+    Evaluacion:
+      type: object
+      properties:
+        id: { type: integer }
+        paciente_id: { type: integer }
+        evaluado_en: { type: string, format: date-time }
+        evaluado_por_nombre: { type: string, nullable: true }
+        pendiente_confirmacion: { type: boolean }
+        signos_vitales: { type: object, additionalProperties: true }
+        sintomas: { type: array, items: { type: string } }
+        sugerencia:
+          type: object
+          description: Reglas `reglas-v1`
+          properties:
+            nivel: { $ref: "#/components/schemas/NivelTriage" }
+            puntaje: { type: integer, minimum: 0, maximum: 100 }
+            version: { type: string }
+            confianza: { type: string, enum: [alta, media, baja] }
+            motivos: { type: array, items: { type: object, additionalProperties: true } }
+            datos_faltantes: { type: array, items: { type: string } }
+            avisos: { type: array, items: { type: string } }
+        sugerencia_ia:
+          type: object
+          description: Segunda opinión del modelo; `disponible` es false si no respondió.
+          properties:
+            disponible: { type: boolean }
+            motivo: { type: string }
+            nivel: { $ref: "#/components/schemas/NivelTriage" }
+            probabilidades: { type: object, additionalProperties: { type: number } }
+            puntaje: { type: integer }
+            confianza: { type: string }
+            factores: { type: array, items: { type: object, additionalProperties: true } }
+            coincide_con_reglas: { type: boolean }
+        decision:
+          type: object
+          nullable: true
+          description: null mientras un médico no confirme
+          properties:
+            nivel_final: { $ref: "#/components/schemas/NivelTriage" }
+            confirmado_por: { type: string, nullable: true }
+            confirmado_en: { type: string, format: date-time }
+    EvaluacionRespuesta:
+      type: object
+      properties:
+        mensaje: { type: string }
+        repetida: { type: boolean }
+        evaluacion: { $ref: "#/components/schemas/Evaluacion" }
+    Alerta:
+      type: object
+      properties:
+        id: { type: integer }
+        albergue_id: { type: integer, nullable: true }
+        albergue: { type: string, nullable: true }
+        sindrome: { $ref: "#/components/schemas/Sindrome" }
+        nivel: { $ref: "#/components/schemas/NivelAlerta" }
+        estado: { $ref: "#/components/schemas/EstadoAlerta" }
+        titulo: { type: string }
+        casos_detectados: { type: integer }
+        ventana_inicio: { type: string, format: date-time, nullable: true }
+        ventana_fin: { type: string, format: date-time, nullable: true }
+        riesgo_ia: { type: number, minimum: 0, maximum: 1, nullable: true }
+        origen: { type: string, enum: [ia, manual] }
+        detalle: { type: object, nullable: true, additionalProperties: true }
+        creada_por: { type: integer, nullable: true }
+        creada_en: { type: string, format: date-time }
+        actualizado_en: { type: string, format: date-time }
+    Recomendacion:
+      type: object
+      properties:
+        id: { type: integer }
+        tipo: { type: string, enum: [cama, medicamento, insumo, personal] }
+        descripcion: { type: string }
+        cantidad: { type: integer }
+        origen: { $ref: "#/components/schemas/Centro" }
+        destino: { $ref: "#/components/schemas/Centro" }
+        justificacion: { type: string }
+        estado: { $ref: "#/components/schemas/EstadoRecomendacion" }
+        generada_en: { type: string, format: date-time }
+        decidida_por: { type: integer, nullable: true }
+        decidida_en: { type: string, format: date-time, nullable: true }
+    Centro:
+      type: object
+      properties:
+        tipo: { type: string, enum: [ips, albergue] }
+        id: { type: integer }
+        nombre: { type: string }
+    RegistroAuditoria:
+      type: object
+      properties:
+        id: { type: integer }
+        usuario_id: { type: integer, nullable: true }
+        usuario: { type: string, nullable: true }
+        correo: { type: string, nullable: true }
+        rol: { allOf: [{ $ref: "#/components/schemas/Rol" }], nullable: true }
+        accion: { type: string, enum: [consulta, creacion, edicion, exportacion] }
+        entidad: { type: string, example: pacientes }
+        entidad_id: { type: integer, nullable: true }
+        ip: { type: string, nullable: true }
+        ocurrido_en: { type: string, format: date-time }
