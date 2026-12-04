@@ -4,3 +4,6 @@ scikit-learn>=1.5
 numpy>=1.26
 joblib>=1.4
 pydantic>=2.7
+# FastAPI 0.165 + opentelemetry-api 1.46 fallan en cada peticion (TypeError en get_logger() del middleware de telemetria).
+# Se acota hasta que haya una combinacion compatible; revisar al actualizar FastAPI.
+opentelemetry-api>=1.44,<1.46
