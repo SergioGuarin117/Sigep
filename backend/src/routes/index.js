@@ -12,6 +12,7 @@ const recomendacionRoutes = require("./recomendacionRoutes");
 const reporteRoutes = require("./reporteRoutes");
 const triageRoutes = require("./triageRoutes");
 const pacienteRoutes = require("./pacienteRoutes");
+const auditoriaRoutes = require("./auditoriaRoutes");
 const healthRoutes = require("./healthRoutes");
 
 const router = express.Router();
@@ -28,6 +29,7 @@ router.use("/api/matriz", matrizRoutes);
 router.use("/api/recomendaciones", recomendacionRoutes);
 router.use("/api/reportes", reporteRoutes);
 router.use("/api/triage", triageRoutes);
+router.use("/api/auditoria", auditoriaRoutes);
 router.use("/", healthRoutes);
 
 module.exports = router;

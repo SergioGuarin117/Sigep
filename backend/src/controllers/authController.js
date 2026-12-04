@@ -5,6 +5,14 @@ const { JWT_SECRET, JWT_EXPIRA_EN } = require("../config/env");
 const usuarioModel = require("../models/usuarioModel");
 const { presentarUsuario } = require("../views/usuarioView");
 
+// Hash de relleno: si el correo no existe se compara igual contra uno, para que el tiempo de
+// respuesta no delate que cuentas existen.
+let hashRelleno = null;
+async function obtenerHashRelleno() {
+  if (!hashRelleno) hashRelleno = bcrypt.hash("relleno-sin-uso", 10);
+  return hashRelleno;
+}
+
 // Crear cuenta
 async function register(req, res) {
   const { nombre, apellido, correo, contrasena } = req.body;
@@ -39,20 +47,16 @@ async function login(req, res) {
   try {
     const usuario = await usuarioModel.buscarActivoPorCorreo(correo);
 
-    if (!usuario) {
-      return res.status(401).json({ error: "Correo o contraseña incorrectos" });
-    }
+    const coincide = await bcrypt.compare(contrasena, usuario ? usuario.contrasena_hash : await obtenerHashRelleno());
 
-    const coincide = await bcrypt.compare(contrasena, usuario.contrasena_hash);
-
-    if (!coincide) {
+    if (!usuario || !coincide) {
       return res.status(401).json({ error: "Correo o contraseña incorrectos" });
     }
 
     const token = jwt.sign(
       { id: usuario.id, correo: usuario.correo, rol: usuario.rol },
       JWT_SECRET,
-      { expiresIn: JWT_EXPIRA_EN }
+      { algorithm: "HS256", expiresIn: JWT_EXPIRA_EN }
     );
 
     res.json({
