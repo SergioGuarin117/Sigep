@@ -693,6 +693,8 @@ private fun TarjetaTriage(
                             val nivel = nivelElegido ?: resumen.sugerido
                             when (val r = TriageController.confirmar(repo, p.id, resumen.evaluacionId, nivel)) {
                                 is ResultadoTriage.Exito -> Unit
+                                // Confirmar siempre necesita red: nunca se encola, pero el when debe cubrirlo.
+                                ResultadoTriage.EnCola -> Unit
                                 is ResultadoTriage.Falla -> errorConfirmar = r.mensaje
                             }
                             confirmando = false
