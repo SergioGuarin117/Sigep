@@ -3,6 +3,10 @@
 Base: `http://localhost:3000`. Cuerpos y respuestas en JSON. Los mensajes de
 error vienen en `{ "error": "..." }`.
 
+La especificación completa en formato OpenAPI 3 está en [`openapi.yaml`](openapi.yaml) (55 operaciones, con los roles de cada
+una en `x-roles`); una prueba automática (`backend/test/openapi.test.js`) falla si una ruta del código no está documentada allí.
+Este documento explica las reglas de negocio; la especificación es el contrato exacto.
+
 ## Autenticación
 
 | Método | Ruta | Acceso | Descripción |

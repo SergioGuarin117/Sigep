@@ -10,7 +10,7 @@ epidemiologico posdesastre y analitica predictiva con IA.
 |---|---|---|
 | `android/` | Cliente movil (frontend) | Kotlin + Jetpack Compose |
 | `backend/` | API REST y autenticacion | Node.js (Express) + JWT |
-| `ai-service/` | Triage asistido (listo); OCR y deteccion de brotes (pendientes) | Python (FastAPI) |
+| `ai-service/` | Triage asistido, deteccion de brotes y recomendador de recursos | Python (FastAPI) |
 | `docs/` | Documentacion y alcance | Markdown |
 | `docker-compose.yml` | Base de datos y backend | PostgreSQL + Docker |
 
@@ -20,6 +20,8 @@ El detalle de la organizacion MVC (backend y app) esta en
 El modelo de datos (PostgreSQL + PostGIS) esta en [`docs/modelo-er.md`](docs/modelo-er.md).
 
 Seguridad y auditoria de accesos: [`docs/seguridad.md`](docs/seguridad.md). Pruebas y prueba de carga: [`docs/pruebas.md`](docs/pruebas.md).
+
+API (OpenAPI): [`docs/openapi.yaml`](docs/openapi.yaml). Manuales de los 5 perfiles: [`docs/manuales/`](docs/manuales/README.md). Informe final: [`docs/informe-final.md`](docs/informe-final.md).
 
 ## Como ejecutar
 
@@ -52,4 +54,4 @@ Las cuentas creadas desde la pantalla de registro quedan como Brigadista.
 
 ## Flujo de trabajo
 Una rama por funcionalidad, con commits pequenos, integrada a `main`
-mediante Pull Request. Ver la hoja de ruta en [`docs/alcance.md`](docs/alcance.md).
+mediante Pull Request. Ver la hoja de ruta en [`docs/hoja-de-ruta.md`](docs/hoja-de-ruta.md).

@@ -7,7 +7,7 @@ Cada rama agrupa un bloque coherente de trabajo (entre 2 y 5 commits). Se integr
 **Convención de nombres:** `feature/`, `chore/`, `fix/`, `test/`, `docs/` + descripción en minúsculas con guiones. **Commits:** `tipo(alcance): resumen` (por ejemplo `feat(api): crear paciente`).
 
 
-## Hecho (24 ramas)
+## Hecho (25 ramas)
 
 | # | Rama | Qué incluye | Capa | Estado |
 |---|---|---|---|---|
@@ -34,15 +34,10 @@ Cada rama agrupa un bloque coherente de trabajo (entre 2 y 5 commits). Se integr
 | 20 | `feature/android-dashboard-y-matriz` | Indicadores del coordinador, mapa, matriz y aprobar/rechazar recomendaciones | Android | ✅ en `main` |
 | 21 | `feature/exportar-reportes` | Exportar a CSV y JSON (API) y a PDF (Android) | Backend + Android | ✅ en `main` |
 | 22 | `feature/android-offline-cache` | Caché local y sincronización diferida con poca conectividad | Android + Backend | ✅ en `main` |
-| 23 | `test/seguridad-y-pruebas` | Auditoría de accesos a datos de salud, endurecimiento de la API, pruebas de API/IA/Android y prueba de carga | Backend + Pruebas | ✅ en revisión |
+| 23 | `test/seguridad-y-pruebas` | Auditoría de accesos a datos de salud, endurecimiento de la API, pruebas de API/IA/Android y prueba de carga | Backend + Pruebas | ✅ en `main` |
+| 24 | `docs/api-y-manuales` | OpenAPI, manuales de los 5 roles e informe final | Docs | ✅ en revisión |
 
-## Por hacer (1 rama)
-
-| # | Rama | Qué incluye | Capa | Depende de |
-|---|---|---|---|---|
-| 24 | `docs/api-y-manuales` | OpenAPI, manuales de los 5 roles e informe final | Docs | — |
-
-**Total: 25 ramas** (24 hechas, 1 por hacer).
+**Total: 25 ramas** (25 hechas, 0 por hacer).
 
 ## Orden sugerido
 
