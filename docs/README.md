@@ -12,6 +12,7 @@ Documentación técnica y de usuario de SIGEP.
 - [`api.md`](api.md): guía de la API y sus reglas de negocio. [`openapi.yaml`](openapi.yaml): especificación OpenAPI 3 (ábrela en Swagger Editor, Redocly o la extensión OpenAPI de VS Code).
 - [`ia.md`](ia.md): servicio de IA, su entrenamiento y sus límites.
 - [`seguridad.md`](seguridad.md) y [`pruebas.md`](pruebas.md): seguridad, auditoría, pruebas y prueba de carga.
+- [`despliegue.md`](despliegue.md): publicar el backend y la IA gratis en Render (base de datos en Neon).
 - [`offline.md`](offline.md) y [`probar-en-celular.md`](probar-en-celular.md): modo sin conexión y prueba en un celular real.
 
 **Para usar la app**

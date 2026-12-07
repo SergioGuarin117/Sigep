@@ -13,6 +13,7 @@ epidemiologico posdesastre y analitica predictiva con IA.
 | `ai-service/` | Triage asistido, deteccion de brotes y recomendador de recursos | Python (FastAPI) |
 | `docs/` | Documentacion y alcance | Markdown |
 | `docker-compose.yml` | Base de datos y backend | PostgreSQL + Docker |
+| `render.yaml` | Despliegue en la nube (Render) | Blueprint, ver [`docs/despliegue.md`](docs/despliegue.md) |
 
 El detalle de la organizacion MVC (backend y app) esta en
 [`docs/arquitectura-mvc.md`](docs/arquitectura-mvc.md).

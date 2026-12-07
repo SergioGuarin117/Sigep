@@ -1,0 +1,27 @@
+# Blueprint de Render: crea los dos servicios de SIGEP (backend e IA) desde este repositorio.
+# La base de datos PostgreSQL/PostGIS va aparte (Neon o Supabase): ver docs/despliegue.md.
+# Uso: en Render, New > Blueprint > elegir el repositorio. Render pedira los valores marcados con sync: false.
+services:
+  - type: web
+    name: sigep-ai
+    runtime: docker
+    rootDir: ai-service
+    plan: free
+    healthCheckPath: /health
+
+  - type: web
+    name: sigep-backend
+    runtime: docker
+    rootDir: backend
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: AI_SERVICE_URL
+        sync: false
+      # Render pone un proxy delante: sin esto los limites de intentos verian a todos con la misma IP.
+      - key: TRUST_PROXY
+        value: "1"
