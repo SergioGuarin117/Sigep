@@ -4,6 +4,9 @@ module.exports = {
   PORT: Number(process.env.PORT) || 3000,
   JWT_SECRET: process.env.JWT_SECRET,
   JWT_EXPIRA_EN: "1h",
+  // Cuantos proxies (balanceadores) hay delante del servidor, p. ej. 1 en Render. Con 0 no se confia en X-Forwarded-For.
+  // Hace falta para que los limites de intentos y la auditoria vean la IP real y no la del proxy.
+  TRUST_PROXY: Number(process.env.TRUST_PROXY) || 0,
   // Seguridad: tope de cuerpo JSON, intentos de login fallidos por cuenta, ventana de bloqueo,
   // registros por hora y por IP, y peticiones por minuto y por IP.
   CUERPO_MAX: process.env.CUERPO_MAX || "100kb",

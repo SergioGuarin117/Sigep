@@ -63,17 +63,17 @@ En una base nueva se aplica sola con el resto de `db/init/`.
 | Datos personales en reportes | Las exportaciones son anónimas (sin nombre, documento, teléfono ni fecha de nacimiento) y neutralizan fórmulas de Excel | `reportes` |
 
 Variables de entorno (opcionales) para ajustar los límites: `CUERPO_MAX`, `LOGIN_MAX_INTENTOS`,
-`LOGIN_MAX_INTENTOS_IP`, `LOGIN_VENTANA_MIN`, `REGISTRO_MAX_POR_HORA`, `API_MAX_POR_MINUTO`.
+`LOGIN_MAX_INTENTOS_IP`, `LOGIN_VENTANA_MIN`, `REGISTRO_MAX_POR_HORA`, `API_MAX_POR_MINUTO`. Detrás de un proxy: `TRUST_PROXY`.
 
 ## Límites que conviene conocer
 
 Esto es un proyecto académico; no está listo para producción sin revisar lo siguiente:
 
 1. **Los contadores de límite viven en memoria** de un solo proceso (se reinician al reiniciar el servidor y no se comparten entre varias instancias). Con más de una instancia hay que moverlos a un almacén compartido (p. ej. Redis).
-2. **La IP que se registra es la de la conexión.** Detrás de un proxy inverso hay que configurar `trust proxy` en Express para ver la IP real; sin eso, todos los usuarios parecerían una sola IP (y compartirían el límite).
+2. **La IP que se registra es la de la conexión.** Detrás de un proxy inverso (como el de Render) hay que poner `TRUST_PROXY` con el número de proxies (`1` en Render); sin eso, todos los usuarios parecerían una sola IP y compartirían el límite. Con valor `0` (por defecto) no se confía en `X-Forwarded-For`, así que nadie puede falsear su IP desde fuera.
 3. **La bitácora es a prueba de la API, no de un administrador de la BD.** Quien sea dueño de la tabla o superusuario puede desactivar los triggers. Para una protección real, la app debe conectarse con un rol de BD que solo tenga `INSERT` y `SELECT` sobre `auditoria_accesos`, y la bitácora debe respaldarse fuera del servidor.
 4. **El token (1 h) vive en el dispositivo.** Si roban el teléfono, el token sirve hasta que expire o el coordinador desactive la cuenta (esto último corta el acceso al instante). La app no cifra su caché local de pendientes más allá del aislamiento de Android.
-5. **No hay cifrado en tránsito propio**: en desarrollo se usa HTTP. En un despliegue real hay que poner TLS (proxy inverso) y entonces el HSTS entra solo.
+5. **No hay cifrado en tránsito propio**: en desarrollo se usa HTTP. En un despliegue real hay que poner TLS (proxy inverso; Render lo da) y entonces el HSTS entra solo. Ver [`despliegue.md`](despliegue.md).
 6. **No hay CORS**: la app nativa no lo necesita. Si algún día se agrega un cliente web, hay que definirlo explícitamente.
 7. **Sin verificación de correo ni recuperación de contraseña**; la contraseña no se compara con listas de claves filtradas.
 8. La IA se entrena con datos sintéticos y **no está validada clínicamente** (ver `docs/ia.md`); no es un tema de seguridad informática pero sí de seguridad del paciente.
