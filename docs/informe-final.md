@@ -128,7 +128,7 @@ Ordenadas por importancia para un uso real:
 3. **Sin recuperación de contraseña ni verificación de correo.** Una contraseña olvidada obliga a crear otra cuenta.
 4. **Límites de uso en memoria** de un solo proceso; con varias instancias del backend deben moverse a un almacén compartido.
 5. **La bitácora es a prueba de la API, no de un administrador de base de datos.** Para protegerla de verdad, la app debe conectarse con un rol de BD que solo pueda `INSERT` y `SELECT` en esa tabla, y la bitácora debe respaldarse fuera del servidor.
-6. **La app no cubre todo lo que cubre la API:** grupos familiares, listas de morbilidades/medicamentos/vacunas, edición de datos personales de un paciente, borrado de ítems de IPS, asignación de albergue o IPS a una persona y edición o desactivación de albergues (crearlos sí se puede desde la app, con el rol coordinador).
+6. **La app no cubre todo lo que cubre la API:** grupos familiares, listas de morbilidades/medicamentos/vacunas, edición de datos personales de un paciente, borrado de ítems de IPS, edición o desactivación de albergues (crearlos y asignar albergue o IPS a una persona sí se puede desde la app, con el rol coordinador).
 7. **Los equipos de respuesta se guardan solo en cada teléfono**, sin sincronizarse con el servidor.
 8. **Sin actualización en tiempo real** (push/WebSocket) y los envíos pendientes salen solo con la app abierta (no hay servicio en segundo plano).
 9. **Sin pruebas de interfaz** ni cifras de rendimiento medidas.

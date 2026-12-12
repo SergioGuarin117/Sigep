@@ -10,7 +10,7 @@ Todo lo de los demás perfiles (excepto **confirmar el triage**, que es solo del
 | Función | Dónde |
 |---|---|
 | Gestionar usuarios: cambiar el rol, activar o desactivar la cuenta | Pestaña **Usuarios** |
-| Asignar a una persona su albergue o su IPS | API `PATCH /api/usuarios/{id}` (ver abajo; la app aún no tiene esta pantalla) |
+| Asignar a una persona su albergue o su IPS | Pestaña **Usuarios** (toca a la persona) |
 | Generar, aprobar, rechazar y ejecutar recomendaciones de recursos | **Inicio → matriz** |
 | Ejecutar la búsqueda de brotes y reabrir alertas resueltas | **Alertas** |
 | Editar camas, inventario y personal de **cualquier** IPS; registrar riesgo en cualquier albergue | **Red** |
@@ -23,10 +23,12 @@ Todo lo de los demás perfiles (excepto **confirmar el triage**, que es solo del
 Las cuentas nuevas nacen como *Brigadista*. En **Usuarios**:
 1. Filtra por perfil o busca por nombre o correo.
 2. Toca a la persona: elige su **rol** y **Cuenta activa**.
-3. **Guardar.** El cambio aplica **al instante**, aunque la persona ya tenga la sesión abierta.
+3. Si el rol es *Brigadista* o *Administrador de albergue*, aparece **Albergue asignado**; si es *Director de IPS*, aparece **IPS asignada**. Elige de la lista, o **Sin asignar** para quitarla.
+4. **Guardar.** El cambio aplica **al instante** en el servidor; la persona lo ve la próxima vez que abra la app.
 
-**Asignar albergue o IPS (por ahora, por la API).** El administrador de albergue y el brigadista trabajan en *su* albergue, y el director de IPS en *su* IPS, pero la app todavía no permite elegirlos. Con el token del coordinador:
-`PATCH /api/usuarios/{id}` con cuerpo `{"albergue_id": 3}` (o `{"ips_id": 2}`; `null` quita la asignación). Los números salen de la lista de albergues o de IPS. Un albergue o IPS que no exista devuelve error.
+**Por qué importa la asignación.** El brigadista y el administrador de albergue solo pueden registrar factores de riesgo y alertas de *su* albergue, y el director de IPS solo actualiza camas, inventario y personal de *su* IPS. Sin asignación, el servidor se lo niega. El médico de triage y el coordinador no la necesitan. Cada tarjeta de la lista muestra el albergue o la IPS de la persona, o «Sin albergue asignado» / «Sin IPS asignada».
+
+Si la lista de IPS no carga (sin conexión), el selector avisa y puedes reintentar al volver a abrir la pestaña. Al cambiar el rol de alguien, su asignación anterior no se borra; solo se muestra la que corresponde al rol nuevo.
 
 - **Desactivar una cuenta** corta su acceso en el acto (úsalo si se pierde un teléfono o alguien deja el equipo).
 - No puedes cambiar tu propio rol ni desactivarte: es para que nunca te quedes sin acceso.
@@ -48,7 +50,7 @@ Las recomendaciones **no se ejecutan solas**: son una propuesta que tú decides 
 1. Abre **Red** y toca la pestaña **Albergues**.
 2. Toca **Nuevo albergue** y completa el **nombre** y la **capacidad** (número de personas). La **dirección** y la ubicación son opcionales.
 3. Si indicas la ubicación, escribe **latitud y longitud juntas** (por ejemplo, 4.65 y -74.08); sirven para calcular albergues cercanos y para el mapa.
-4. Toca **Guardar**. Si ya existe un albergue con ese nombre, la app lo avisa. El albergue nuevo aparece en la lista (sin factores de riesgo hasta que alguien los registre) y ya se puede asignar a un administrador o a un brigadista por la API (ver *Usuarios*).
+4. Toca **Guardar**. Si ya existe un albergue con ese nombre, la app lo avisa. El albergue nuevo aparece en la lista (sin factores de riesgo hasta que alguien los registre) y ya se puede asignar a un administrador o a un brigadista desde **Usuarios**.
 
 Para cambiar los datos de un albergue ya creado (nombre, capacidad, desactivarlo) se usa por ahora la API.
 
