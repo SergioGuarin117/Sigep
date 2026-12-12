@@ -26,9 +26,26 @@ data class ListaAlberguesRespuesta(
     val albergues: List<AlbergueDto> = emptyList()
 )
 
+/** Cuerpo de POST api/albergues: los campos en null no se envian. Latitud y longitud van juntas o ninguna. */
+data class AlbergueNuevo(
+    val nombre: String,
+    val direccion: String? = null,
+    val capacidad_personas: Int,
+    val latitud: Double? = null,
+    val longitud: Double? = null
+)
+
+/** Respuesta de POST api/albergues (201). */
+data class AlbergueCreadoRespuesta(
+    val albergue: AlbergueDto? = null
+)
+
 interface AlberguesApi {
     @GET("api/albergues")
     suspend fun listar(): Response<ListaAlberguesRespuesta>
+
+    @POST("api/albergues")
+    suspend fun crear(@Body cuerpo: AlbergueNuevo): Response<AlbergueCreadoRespuesta>
 }
 
 /** Paciente tal como lo entrega la API de censo. El codigo viene como "P-001". */

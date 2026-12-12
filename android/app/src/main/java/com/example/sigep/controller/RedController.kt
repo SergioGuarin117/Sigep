@@ -1,5 +1,7 @@
 package com.example.sigep.controller
 
+import com.example.sigep.model.AlbergueNuevo
+import com.example.sigep.model.AlberguesCache
 import com.example.sigep.model.CamaCuerpo
 import com.example.sigep.model.FactoresCuerpo
 import com.example.sigep.model.InventarioCuerpo
@@ -72,6 +74,24 @@ object RedController {
 
     suspend fun guardarPersonal(ipsId: Long, cuerpo: PersonalCuerpo) =
         guardar { RetrofitClient.redApi.guardarPersonal(ipsId, cuerpo) }
+
+    /** Crea un albergue (solo coordinador). Si sale bien, lo suma a la lista de albergues del dispositivo. */
+    suspend fun crearAlbergue(cuerpo: AlbergueNuevo): ResultadoGuardar =
+        try {
+            val respuesta = RetrofitClient.alberguesApi.crear(cuerpo)
+            if (respuesta.isSuccessful) {
+                respuesta.body()?.albergue?.let { creado ->
+                    if (AlberguesCache.lista.none { it.id == creado.id }) AlberguesCache.lista.add(creado)
+                }
+                ResultadoGuardar.Exito
+            } else {
+                ResultadoGuardar.Rechazado(mensajeDeError(respuesta.errorBody()?.string(), respuesta.code()))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ResultadoGuardar.SinConexion
+        }
 
     suspend fun resumenRiesgo(): ResultadoRed<ResumenRiesgoRespuesta> =
         leer({ RetrofitClient.redApi.resumenRiesgo() }) { it }

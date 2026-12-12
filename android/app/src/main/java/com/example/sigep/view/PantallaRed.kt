@@ -136,7 +136,11 @@ fun ContenidoRed(rol: Rol, albergueId: Long?, ipsId: Long?, onSalir: (() -> Unit
                     onAviso = { aviso = it }
                 )
                 vista == 0 -> ListaIps(onAbrir = { ipsAbierta = it })
-                else -> ListaRiesgo(onAbrir = { albergueAbierto = it })
+                else -> ListaRiesgo(
+                    puedeCrear = puedeCrearAlbergue(rol),
+                    onAbrir = { albergueAbierto = it },
+                    onAviso = { aviso = it }
+                )
             }
         }
     }
@@ -393,7 +397,7 @@ private fun MarcoDialogo(
         onDismissRequest = onCancelar,
         title = { Text(titulo, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 contenido()
                 error?.let { Text(it, color = RojoSigep, fontSize = 12.sp) }
             }
@@ -513,17 +517,37 @@ private fun DialogoPersonal(
 // ======================= ALBERGUES =======================
 
 @Composable
-private fun ListaRiesgo(onAbrir: (RiesgoAlbergueDto) -> Unit) {
+private fun ListaRiesgo(puedeCrear: Boolean, onAbrir: (RiesgoAlbergueDto) -> Unit, onAviso: (String) -> Unit) {
     var resumen by remember { mutableStateOf<ResumenRiesgoRespuesta?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var cargando by remember { mutableStateOf(true) }
+    var recarga by remember { mutableIntStateOf(0) }
+    var creando by remember { mutableStateOf(false) }
+    val alcance = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(recarga) {
         val r = RedController.resumenRiesgo()
         if (r is ResultadoRed.Exito) resumen = r.datos
         error = mensajeFalla(r)
         cargando = false
     }
+
+    if (creando) {
+        DialogoAlbergue(
+            onCancelar = { creando = false },
+            onGuardar = { cuerpo ->
+                creando = false
+                alcance.launch {
+                    when (val r = RedController.crearAlbergue(cuerpo)) {
+                        ResultadoGuardar.Exito -> { onAviso("Albergue creado: ${cuerpo.nombre}."); recarga += 1 }
+                        is ResultadoGuardar.Rechazado -> onAviso(r.mensaje)
+                        ResultadoGuardar.SinConexion -> onAviso("Sin conexión: no se creó el albergue.")
+                    }
+                }
+            }
+        )
+    }
+    if (puedeCrear) BotonPrimario("Nuevo albergue", onClick = { creando = true })
 
     Text("Riesgo sanitario de los albergues activos (agua, hacinamiento y desechos)", color = TextoSuave, fontSize = 12.sp)
     error?.let { Text(it, color = RojoSigep, fontSize = 13.sp) }
@@ -560,6 +584,44 @@ private fun ListaRiesgo(onAbrir: (RiesgoAlbergueDto) -> Unit) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DialogoAlbergue(onCancelar: () -> Unit, onGuardar: (AlbergueNuevo) -> Unit) {
+    var nombre by remember { mutableStateOf("") }
+    var direccion by remember { mutableStateOf("") }
+    var capacidad by remember { mutableStateOf("") }
+    var latitud by remember { mutableStateOf("") }
+    var longitud by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    MarcoDialogo(
+        titulo = "Nuevo albergue",
+        error = error,
+        onCancelar = onCancelar,
+        onGuardar = {
+            when (val r = validarAlbergueNuevo(nombre, direccion, capacidad, latitud, longitud)) {
+                is ResultadoAlbergueNuevo.Invalido -> error = r.mensaje
+                is ResultadoAlbergueNuevo.Valido -> onGuardar(r.cuerpo)
+            }
+        }
+    ) {
+        CampoFormulario("Nombre", nombre, { nombre = it }, obligatorio = true, placeholder = "Coliseo municipal")
+        CampoFormulario("Dirección (opcional)", direccion, { direccion = it }, placeholder = "Calle 10 # 5-20")
+        CampoFormulario(
+            "Capacidad (personas)", capacidad, { capacidad = it },
+            obligatorio = true, teclado = KeyboardType.Number
+        )
+        CampoFormulario(
+            "Latitud (opcional)", latitud, { latitud = it },
+            placeholder = "4.65"
+        )
+        CampoFormulario(
+            "Longitud (opcional)", longitud, { longitud = it },
+            placeholder = "-74.08",
+            ayuda = "La ubicación permite calcular albergues cercanos."
+        )
     }
 }
 

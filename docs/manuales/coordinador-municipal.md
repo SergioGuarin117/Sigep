@@ -9,19 +9,25 @@ Todo lo de los demás perfiles (excepto **confirmar el triage**, que es solo del
 
 | Función | Dónde |
 |---|---|
-| Gestionar usuarios: rol, albergue/IPS asignado, activar o desactivar | Pestaña **Usuarios** |
+| Gestionar usuarios: cambiar el rol, activar o desactivar la cuenta | Pestaña **Usuarios** |
+| Asignar a una persona su albergue o su IPS | API `PATCH /api/usuarios/{id}` (ver abajo; la app aún no tiene esta pantalla) |
 | Generar, aprobar, rechazar y ejecutar recomendaciones de recursos | **Inicio → matriz** |
 | Ejecutar la búsqueda de brotes y reabrir alertas resueltas | **Alertas** |
 | Editar camas, inventario y personal de **cualquier** IPS; registrar riesgo en cualquier albergue | **Red** |
 | Reportes y exportaciones de **toda la red** (resumen, casos, alertas) | **Reportes** |
 | Revisar la **auditoría de accesos** | API `/api/auditoria` (ver abajo) |
-| Crear y editar albergues e IPS | API `/api/albergues` y `/api/ips` (ver [api.md](../api.md)) |
+| **Crear albergues** (nombre, dirección, capacidad y ubicación opcional) | **Red → Albergues → Nuevo albergue** |
+| Editar albergues y crear o editar IPS | API `/api/albergues` y `/api/ips` (ver [api.md](../api.md)) |
 
 ## Usuarios (la primera tarea)
 Las cuentas nuevas nacen como *Brigadista*. En **Usuarios**:
 1. Filtra por perfil o busca por nombre o correo.
-2. Toca a la persona: elige su **rol**, su **albergue** (brigadista, administrador de albergue) o su **IPS** (director de IPS) y **Cuenta activa**.
+2. Toca a la persona: elige su **rol** y **Cuenta activa**.
 3. **Guardar.** El cambio aplica **al instante**, aunque la persona ya tenga la sesión abierta.
+
+**Asignar albergue o IPS (por ahora, por la API).** El administrador de albergue y el brigadista trabajan en *su* albergue, y el director de IPS en *su* IPS, pero la app todavía no permite elegirlos. Con el token del coordinador:
+`PATCH /api/usuarios/{id}` con cuerpo `{"albergue_id": 3}` (o `{"ips_id": 2}`; `null` quita la asignación). Los números salen de la lista de albergues o de IPS. Un albergue o IPS que no exista devuelve error.
+
 - **Desactivar una cuenta** corta su acceso en el acto (úsalo si se pierde un teléfono o alguien deja el equipo).
 - No puedes cambiar tu propio rol ni desactivarte: es para que nunca te quedes sin acceso.
 - Asigna **solo los permisos necesarios**: pocos coordinadores, un director por IPS, un administrador por albergue.
@@ -37,6 +43,14 @@ Indicadores de casos activos, alertas activas, equipos y **demanda vs. capacidad
 5. Si la IA no está disponible, la matriz funciona igual; solo generar necesita la IA. No se pierde nada.
 
 Las recomendaciones **no se ejecutan solas**: son una propuesta que tú decides y que alguien debe cumplir en el terreno.
+
+## Crear un albergue
+1. Abre **Red** y toca la pestaña **Albergues**.
+2. Toca **Nuevo albergue** y completa el **nombre** y la **capacidad** (número de personas). La **dirección** y la ubicación son opcionales.
+3. Si indicas la ubicación, escribe **latitud y longitud juntas** (por ejemplo, 4.65 y -74.08); sirven para calcular albergues cercanos y para el mapa.
+4. Toca **Guardar**. Si ya existe un albergue con ese nombre, la app lo avisa. El albergue nuevo aparece en la lista (sin factores de riesgo hasta que alguien los registre) y ya se puede asignar a un administrador o a un brigadista por la API (ver *Usuarios*).
+
+Para cambiar los datos de un albergue ya creado (nombre, capacidad, desactivarlo) se usa por ahora la API.
 
 ## Alertas y brotes
 - El sistema revisa cada 15 minutos los casos nuevos por albergue y síndrome frente a lo esperado, y crea alertas (**origen IA**) con su explicación. También puedes pedir una revisión inmediata con **Buscar brotes ahora** (en Alertas).
