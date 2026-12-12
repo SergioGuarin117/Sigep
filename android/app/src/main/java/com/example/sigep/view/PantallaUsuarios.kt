@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -41,7 +42,19 @@ fun ContenidoUsuarios(miId: Long) {
     var filtroRol by remember { mutableStateOf<Rol?>(null) }
     var editando by remember { mutableStateOf<UsuarioAdmin?>(null) }
     var recarga by remember { mutableStateOf(0) }
+    // IPS para el selector de asignacion; null mientras no se hayan podido cargar.
+    var ipsDisponibles by remember { mutableStateOf<List<OpcionAsignacion>?>(null) }
     val alcance = rememberCoroutineScope()
+    val albergueDisponibles = AlberguesCache.lista.filter { it.activo }.map { OpcionAsignacion(it.id, it.nombre) }
+
+    LaunchedEffect(recarga) {
+        if (ipsDisponibles == null) {
+            val r = RedController.listarIps()
+            if (r is ResultadoRed.Exito) {
+                ipsDisponibles = r.datos.filter { it.activo }.map { OpcionAsignacion(it.id, it.nombre) }
+            }
+        }
+    }
 
     LaunchedEffect(filtroRol, busqueda, recarga) {
         cargando = true
@@ -100,6 +113,11 @@ fun ContenidoUsuarios(miId: Long) {
                         }
                         Text(u.correo, color = TextoSuave, fontSize = 12.sp)
                         Pastilla(Rol.desdeValor(u.rol).etiqueta, AzulSigep)
+                        textoAsignacion(
+                            u,
+                            nombreAlbergue = AlberguesCache.porId(u.albergue_id)?.nombre,
+                            nombreIps = ipsDisponibles?.firstOrNull { it.id == u.ips_id }?.nombre
+                        )?.let { Text(it, color = TextoSuave, fontSize = 12.sp) }
                     }
                 }
             }
@@ -110,11 +128,15 @@ fun ContenidoUsuarios(miId: Long) {
         DialogoEditarUsuario(
             usuario = usuario,
             esUnoMismo = usuario.id == miId,
+            albergues = albergueDisponibles,
+            ips = ipsDisponibles,
             onCancelar = { editando = null },
-            onGuardar = { rol, activo ->
+            onGuardar = { cambios ->
                 editando = null
-                alcance.launch {
-                    aviso = when (val r = UsuariosController.cambiar(usuario.id, rol.valor, activo)) {
+                if (cambios.isEmpty()) {
+                    aviso = "No hubo cambios que guardar."
+                } else alcance.launch {
+                    aviso = when (val r = UsuariosController.cambiar(usuario.id, cambios)) {
                         is ResultadoCambioUsuario.Exito -> "Se actualizó a ${r.usuario.nombreCompleto}."
                         is ResultadoCambioUsuario.Rechazado -> r.mensaje
                         ResultadoCambioUsuario.SinConexion -> "Sin conexión: no se guardó el cambio."
@@ -130,17 +152,25 @@ fun ContenidoUsuarios(miId: Long) {
 private fun DialogoEditarUsuario(
     usuario: UsuarioAdmin,
     esUnoMismo: Boolean,
+    albergues: List<OpcionAsignacion>,
+    ips: List<OpcionAsignacion>?,
     onCancelar: () -> Unit,
-    onGuardar: (Rol, Boolean) -> Unit
+    onGuardar: (Map<String, Any?>) -> Unit
 ) {
     var rol by remember { mutableStateOf(Rol.desdeValor(usuario.rol)) }
     var activo by remember { mutableStateOf(usuario.activo) }
+    var albergueId by remember { mutableStateOf(usuario.albergue_id) }
+    var ipsId by remember { mutableStateOf(usuario.ips_id) }
+    val tipo = asignacionDeRol(rol)
 
     AlertDialog(
         onDismissRequest = onCancelar,
         title = { Text(usuario.nombreCompleto, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text(usuario.correo, color = TextoSuave, fontSize = 13.sp)
                 if (esUnoMismo) {
                     Text(
@@ -155,6 +185,29 @@ private fun DialogoEditarUsuario(
                         seleccion = rol.etiqueta,
                         onSeleccion = { eleccion -> rol = Rol.entries.first { it.etiqueta == eleccion } }
                     )
+                    if (tipo != null) {
+                        val esAlbergue = tipo == TipoAsignacion.ALBERGUE
+                        val actualId = if (esAlbergue) albergueId else ipsId
+                        val lista = if (esAlbergue) albergues else ips.orEmpty()
+                        val opciones = opcionesAsignacion(lista, if (esAlbergue) usuario.albergue_id else usuario.ips_id, tipo)
+                        Selector(
+                            etiqueta = tipo.etiqueta,
+                            opciones = listOf(OPCION_SIN_ASIGNAR) + opciones.map { it.nombre },
+                            seleccion = nombreAsignacion(opciones, actualId),
+                            onSeleccion = { eleccion ->
+                                val id = idDeAsignacion(opciones, eleccion)
+                                if (esAlbergue) albergueId = id else ipsId = id
+                            },
+                            ayuda = when {
+                                !esAlbergue && ips == null -> "No se pudo cargar la lista de IPS. Revisa la conexión."
+                                actualId == null && esAlbergue ->
+                                    "Sin albergue asignado no podrá gestionar factores de riesgo ni alertas."
+                                actualId == null ->
+                                    "Sin IPS asignada no podrá actualizar camas, inventario ni personal."
+                                else -> "Los cambios le llegan la próxima vez que abra la app."
+                            }
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Cuenta activa", color = TextoOscuro, modifier = Modifier.weight(1f))
                         Switch(checked = activo, onCheckedChange = { activo = it })
@@ -164,7 +217,9 @@ private fun DialogoEditarUsuario(
         },
         confirmButton = {
             if (!esUnoMismo) {
-                TextButton(onClick = { onGuardar(rol, activo) }) { Text("Guardar") }
+                TextButton(onClick = {
+                    onGuardar(construirCambioUsuario(usuario, rol, activo, albergueId, ipsId))
+                }) { Text("Guardar") }
             }
         },
         dismissButton = { TextButton(onClick = onCancelar) { Text(if (esUnoMismo) "Cerrar" else "Cancelar") } }

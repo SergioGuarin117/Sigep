@@ -1,8 +1,10 @@
 package com.example.sigep.controller
 
-import com.example.sigep.model.CambioUsuario
 import com.example.sigep.model.RetrofitClient
 import com.example.sigep.model.UsuarioAdmin
+import com.example.sigep.model.cuerpoJsonDeCambios
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 sealed interface ResultadoListaUsuarios {
@@ -38,9 +40,11 @@ object UsuariosController {
         }
     }
 
-    suspend fun cambiar(id: Long, rol: String?, activo: Boolean?): ResultadoCambioUsuario {
+    /** `cambios` sale de construirCambioUsuario: rol, activo, albergue_id o ips_id (null = quitar). */
+    suspend fun cambiar(id: Long, cambios: Map<String, Any?>): ResultadoCambioUsuario {
         return try {
-            val respuesta = RetrofitClient.usuariosApi.actualizar(id, CambioUsuario(rol, activo))
+            val cuerpo = cuerpoJsonDeCambios(cambios).toRequestBody("application/json; charset=utf-8".toMediaType())
+            val respuesta = RetrofitClient.usuariosApi.actualizar(id, cuerpo)
             val usuario = respuesta.body()?.usuario
             if (respuesta.isSuccessful && usuario != null) {
                 ResultadoCambioUsuario.Exito(usuario)

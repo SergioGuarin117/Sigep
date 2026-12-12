@@ -1,5 +1,6 @@
 package com.example.sigep.model
 
+import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -27,12 +28,6 @@ data class ListaUsuariosRespuesta(
     val usuarios: List<UsuarioAdmin> = emptyList()
 )
 
-/** Cuerpo de PATCH: los campos en null no se envian. */
-data class CambioUsuario(
-    val rol: String? = null,
-    val activo: Boolean? = null
-)
-
 data class UsuarioActualizadoRespuesta(
     val mensaje: String? = null,
     val usuario: UsuarioAdmin? = null,
@@ -47,9 +42,10 @@ interface UsuariosApi {
         @Query("limite") limite: Int = 100
     ): Response<ListaUsuariosRespuesta>
 
+    /** El cuerpo llega ya armado (ver cuerpoJsonDeCambios): un null explicito quita la asignacion. */
     @PATCH("api/usuarios/{id}")
     suspend fun actualizar(
         @Path("id") id: Long,
-        @Body cambio: CambioUsuario
+        @Body cuerpo: RequestBody
     ): Response<UsuarioActualizadoRespuesta>
 }
